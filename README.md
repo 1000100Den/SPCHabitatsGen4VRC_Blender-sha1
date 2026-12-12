@@ -72,13 +72,34 @@ bpy層のヘッドレススモークテスト（Blenderがセットアップで�
 blender --background --factory-startup --python-exit-code 1 --python scripts/smoke_test.py
 ```
 
-別課題の[部屋／小物ジェネレータ](docs/brief-room-generator.md)側（未実装）:
+## [部屋／小物ジェネレータ](docs/brief-room-generator.md)
+
+対象は Blender 4.3.2。リポジトリ直下から専用プロセスで実行する。
+出力先には新しいファイル名を指定する。シーンには小物だけを生成する。
+
+```bash
+blender --background --factory-startup --python-exit-code 1 \
+  --python src/build_in_blender.py -- tests/fixtures/params/room-standard.json /tmp/room.blend
+```
+
+`src/layout_core.py` の `layout(params)` は標準ライブラリのみで配置を計算する。
+床中央を原点、X を幅、Y を奥行、Z を高さとする（単位 m）。位置は各直方体の中心、
+回転は全軸 0 rad。部屋は内寸による制約として扱う。
+`src/build_in_blender.py` の `build(items)` は配置結果をメッシュにする。
+
+- Y = 0 を中心に幅 `walkwayWidth` の通路を X 方向に端から端まで空ける。
+  開口部の指定はない。シードで先に使う壁（±Y）を選ぶ。
+- `wall` は壁沿いに左から詰め、各壁で最大奥行分を確保する。
+  `grid` は残った領域に壁側から通路へ向けて行を作り、列を等間隔に並べる。
+  面の接触は許す。この規則で全数を置けない場合は ValueError とし、別の詰め方の探索は行わない。
+- ゴールデンに代表座標はないため、壁への接触や格子間隔、通路、収容、非重複を検査する。
+  絶対許容差は純 Python で 1e-9 m、Blender で 1e-6 m（回転は 1e-6 rad）。
+
+オフライン検証（依存導入後）：
 
 ```bash
 python -m pytest -q && blender --background --factory-startup --python-exit-code 1 --python tests/smoke_headless.py
 ```
-
-（Blenderが取得できなかった場合は前半のみを判定とし、後半未実施をPRに明記する。未実施を合格として扱わない。）
 
 ## ライセンス
 
