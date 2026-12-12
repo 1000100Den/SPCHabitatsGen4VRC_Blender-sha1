@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "spc_habitats"
+version = "0.1.0"
+name = "SPC Habitats"
+tagline = "Generate space colonies and golden markers from JSON"
+maintainer = "1000100Den"
+type = "add-on"
+blender_version_min = "4.3.2"
+blender_version_max = "4.3.3"
+license = ["SPDX:MIT"]
+
+[permissions]
+files = "Read parameter JSON and write FBX, sidecar and validation files"

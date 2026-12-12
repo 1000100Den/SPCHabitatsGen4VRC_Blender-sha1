@@ -4,7 +4,10 @@ from math import hypot
 import bpy
 from mathutils import Vector
 
-from colony_core.sidecar import ROOT, LIMITS, bounds
+if "." in __package__:
+    from ..colony_core.sidecar import ROOT, LIMITS, bounds
+else:
+    from colony_core.sidecar import ROOT, LIMITS, bounds
 
 
 def unity(v):

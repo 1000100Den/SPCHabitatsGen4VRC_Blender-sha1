@@ -12,9 +12,13 @@ import bpy
 from mathutils import Vector
 
 BASE = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(BASE / "src"))
-from colony_core import model, sidecar
-from blender_shell.validate_a import inspect_scene
+if __package__ and "." in __package__:
+    from ..colony_core import model, sidecar
+    from .validate_a import inspect_scene
+else:  # Standalone --python and existing blender_shell imports.
+    sys.path.insert(0, str(BASE / "src"))
+    from colony_core import model, sidecar
+    from blender_shell.validate_a import inspect_scene
 
 
 def xyz(point):
