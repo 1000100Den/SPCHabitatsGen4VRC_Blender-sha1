@@ -1,17 +1,35 @@
 import json
-from math import hypot
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 if "." in __package__:
+    from ..colony_core.model import Params
     from ..colony_core.sidecar import ROOT, LIMITS, bounds
 else:
+    from colony_core.model import Params
     from colony_core.sidecar import ROOT, LIMITS, bounds
 
 
 def unity(v):
     return [v.x, v.z, v.y]
+
+
+def blocks_headroom(origin, box):
+    """Intersect the 2 m Unity-up segment with a box in its local frame."""
+    x, y, z, w = box["rotation"]
+    inverse = Quaternion((w, x, y, z)).inverted()
+    start = inverse @ (Vector(unity(origin)) - Vector(box["center"]))
+    direction = inverse @ Vector((0, 1, 0))
+    low, high = 0, 2
+    for p, d, size in zip(start, direction, box["size"]):
+        if abs(d) < 1e-8:
+            if abs(p) > size/2:
+                return False
+            continue
+        near, far = sorted(((-size/2-p)/d, (size/2-p)/d))
+        low, high = max(low, near), min(high, far)
+    return low <= high
 
 
 def check_spawn(obj, proxies, boxes):
@@ -24,15 +42,7 @@ def check_spawn(obj, proxies, boxes):
             hits.append((point-location).length)
     deps = bpy.context.evaluated_depsgraph_get()
     blocked = bpy.context.scene.ray_cast(deps, origin, (0,0,1), distance=2)[0]
-    for box in boxes:
-        x, y, z = box["center"]
-        w, h, d = box["size"]
-        _, s, _, c = box["rotation"]
-        dx, dz = origin.x-x, origin.y-z
-        u = (1-2*s*s)*dx - 2*s*c*dz
-        v = 2*s*c*dx + (1-2*s*s)*dz
-        if abs(u) <= w/2 and abs(v) <= d/2 and y+h/2 > origin.z and y-h/2 < origin.z+2:
-            blocked = True
+    blocked |= any(blocks_headroom(origin, box) for box in boxes)
     return min(hits, default=None), not blocked
 
 
@@ -83,22 +93,27 @@ def inspect_scene(data, report):
     check("UV0", [], [o.name for o in meshes if "UV0" not in o.data.uv_layers])
     check("AO", [], [o.name for o in render if "AO" not in o.data.color_attributes])
     check("degenerate", 0, sum(t.area <= 0 for o in meshes for t in o.data.loop_triangles))
-    check("floorWinding", 0, sum((o.matrix_world.to_3x3() @ f.normal).z <= 0
-                                 for o in proxies for f in o.data.polygons))
-    bad = 0
-    for o in render:
-        if o.name.startswith("INT_HULL_"):
-            # A curved zone has a circular centreline. Use the nearest point on it.
-            zone = objects.get("ZONE_" + o.name.split("_")[-1])
-            if zone is None:
-                bad += 1
-                continue
-            radius = zone.location.length
-            for face in o.data.polygons:
-                p = o.matrix_world @ face.center
-                center = Vector((p.x,p.y,0)) * (radius / hypot(p.x,p.y))
-                bad += (o.matrix_world.to_3x3() @ face.normal).dot(center-p) <= 0
-    check("inwardNormals", 0, bad)
+    if data["modelFile"] == "colony.fbx":
+        params = Params(**data["generation"]["parameters"])
+        radius = params.outerRadius - params.tube
+        # Blender XZ is the Unity XY ring plane.
+        axis = Vector((0, 0, radius))
+        for label, surfaces in (
+            ("floorWinding", proxies),
+            ("deckWinding", [o for o in render if o.name.startswith("MOD_DECK_")]),
+            ("inwardNormals", [o for o in render if o.name.startswith("INT_HULL_")]),
+        ):
+            bad = 0
+            for o in surfaces:
+                for face in o.data.polygons:
+                    point = o.matrix_world @ face.center
+                    target = axis
+                    if label == "inwardNormals":
+                        radial = point - axis
+                        radial.y = 0
+                        target = axis + radius * radial.normalized()
+                    bad += (o.matrix_world.to_3x3() @ face.normal).dot(target-point) <= 0
+            check(label, 0, bad)
     for spawn in data["spawns"]:
         obj = objects.get(spawn["id"])
         if obj:
