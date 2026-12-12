@@ -49,9 +49,9 @@ def build(plan, params, version, kwargs, digest):
         else:
             markers.append(entry)
     kind = "colony" if params else "golden"
-    data = dict(schema="space-colony-boundary", schemaVersion="0.1.0",
+    data = dict(schema="space-colony-boundary", schemaVersion="0.2.0",
                 root=ROOT, gravityMode="unity-down", modelFile=kind+".fbx", modelSha256=digest,
-                generation=dict(generator="SPCHabitatsGen4VRC_Blender", version="0.1.0",
+                generation=dict(generator="SPCHabitatsGen4VRC_Blender", version="0.2.0",
                                 blenderVersion=version, seed=params.seed if params else 0,
                                 parameters=vars(params) if params else {}, exporter=kwargs),
                 modules=modules, colliders=colliders, zones=zones, spawns=spawns, markers=markers,

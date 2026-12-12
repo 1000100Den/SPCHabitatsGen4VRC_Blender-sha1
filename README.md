@@ -1,6 +1,6 @@
 # SPCHabitatsGen4VRC_Blender
 
-Blender側でスペースコロニー（第一対象：スタンフォードトーラス）の内装モデルを手続き生成し、境界仕様v0.1に沿った受け渡しパッケージ（`colony.fbx`＋`colony.colony.json`＋テクスチャ＋`validation-a.json`）を出力する生成器。
+Blender側でスペースコロニー（第一対象：スタンフォードトーラス）の内装モデルを手続き生成し、境界仕様v0.2に沿った受け渡しパッケージ（`colony.fbx`＋`colony.colony.json`＋テクスチャ＋`validation-a.json`）を出力する生成器。
 
 ## Blender Extensions 版（4.3.2 専用）
 
@@ -75,13 +75,14 @@ blender --background --factory-startup --python-exit-code 1 \
 | キー | 指定値 |
 | --- | --- |
 | outerRadius | 外半径 400〜900 m。チューブ半径 t は外半径の 0.073 倍 |
-| seed | 整数。配置、内外の選択、高さに使用 |
+| seed | 整数。配置、軸方向の符号の選択、高さに使用 |
 | density | 0〜1。円周128区間それぞれに建物を置く確率 |
 | minHeight, maxHeight | m 単位の一様分布。0 < 最小 ≤ 最大 ≤ 0.75t。シェルとの干渉を避けるため制限 |
 
-水平な単層甲板を4区画に分割し、各区画に床、内向きシェル、建物群（存在時）を置く。
-天頂の幅45度を開口し、窓ガラスは生成しない。中央通路にスポーンを2点配置する。
-建物の幅は 0.25t、奥行きは中心線の一区間の弧長の55%、中心線からの距離は 0.45t。
+Unity の XY 平面に全周128枚の平面床を4区画に分けて配置する。軸は +Z、床の軸方向幅は 2t。
+最下部の床中心が原点で、トーラス中心は (0, outerRadius − t, 0)。建物と幅100度の開口は中心向き。
+重力は unity-down のまま、歩行範囲は最下部の水平な床とし、中央通路にスポーンを2点配置する。
+建物の軸方向幅は 0.25t、接線方向幅は中心線の一区間の弧長の55%、軸方向オフセットは ±0.45t。
 壁際と建物基部の接触陰影を近似して頂点色に格納する。Unity 側で unlit 色に乗算する想定。
 
 ### 受け渡しと検証
@@ -89,7 +90,7 @@ blender --background --factory-startup --python-exit-code 1 \
 [ブリーフ01](docs/brief.md)の抜粋を基にした[暫定スキーマ](schema/colony.schema.json)。
 境界仕様の正本と Unity 側の実装との突き合わせは未実施。未知フィールドは許容する。
 JSON は Unity の XYZ（m）、Blender では XZY に並べ替えて面の巻きも反転する。
-各モジュールの position は床上の区画中心。ZONE は中心線上の代表点で、内向き法線の
+各モジュールの position は区画中央付近の床中心。ZONE は中心線上の代表点で、内向き法線の
 検査では各面に最も近い円形中心線上の点を使う。COL_FLOOR は非描画の歩行用メッシュ、
 壁と建物は JSON のみの box（中心、全寸法、xyzw 回転）。expected.objects はルートを含み、
 triangles は描画分、colliderTriangles は床プロキシ分を数える。
@@ -103,7 +104,7 @@ Unity 2022.3.22f1 では golden.fbx をインポートして COLONY_ROOT の回�
 スケール1、bounds と markers の各成分が JSON から ±0.02 m 以内かを照合する。
 マーカー配置案は一辺1 m の立方体、+Z のフィン、+X 2 m（赤）、+Y 3 m（緑）、
 +Z 4 m（青）。一致した exporter と ModelImporter の設定ペア、実測値を記録して
-v0.2 で確定する。現時点の FBX 軸は前方 Y、上方 Z で暫定。
+実機検証後に確定する。現時点の FBX 軸は前方 Y、上方 Z で暫定。
 
 ## 検証コマンド
 

@@ -23,7 +23,7 @@
       "const": "space-colony-boundary"
     },
     "schemaVersion": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "modelFile": {
       "enum": [
@@ -36,6 +36,7 @@
       "pattern": "^[a-f0-9]{64}$"
     },
     "root": {
+      "description": "Origin at the bottom deck center. Unity XY ring, +Z axis, +Y from the origin toward the torus center.",
       "const": "COLONY_ROOT"
     },
     "gravityMode": {
@@ -222,6 +223,7 @@
             "$ref": "#/definitions/vec3"
           },
           "rotation": {
+            "description": "Unity xyzw, local up aligned with world +Y.",
             "type": "array",
             "items": {
               "type": "number"
@@ -362,6 +364,7 @@
           "$ref": "#/definitions/vec3"
         },
         "walkable": {
+          "description": "Floor collision proxy. Only the bottom facet is designated for walking under unity-down.",
           "const": true
         },
         "triangles": {

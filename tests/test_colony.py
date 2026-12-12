@@ -1,5 +1,5 @@
 from hashlib import sha256
-from math import cos, pi
+from math import cos, pi, sin, tan, radians
 import re
 
 import pytest
@@ -21,12 +21,12 @@ def test_dimensions_and_counts(radius, density):
     assert p.tube == pytest.approx(t)
     plan = colony(p)
     data = sidecar(plan, p)
-    assert data["bounds"]["min"] == pytest.approx([-radius, -t, -radius])
-    assert data["bounds"]["max"] == pytest.approx([radius, t*cos(pi/8), radius])
+    assert data["bounds"]["min"] == pytest.approx([-radius, -t, -t])
+    assert data["bounds"]["max"] == pytest.approx([radius, 2*radius-t, t])
     assert len(data["spawns"]) == 2
     assert len(data["modules"]) == 4 * (2+density)
     assert data["expected"]["objects"] == 1 + 2 + 4*(4+density)
-    assert data["expected"]["triangles"] == 128 * (2 + 28*2 + density*12)
+    assert data["expected"]["triangles"] == 128 * (2 + 2*26*2 + density*12)
     assert data["expected"]["colliderTriangles"] == 128*2
     assert sum(c["id"].startswith("COL_BLOCK_") for c in data["colliders"]) == 128*density
 
@@ -84,11 +84,76 @@ def test_schema():
 def test_golden_geometry():
     plan = golden()
     data = sidecar(plan, None)
+    assert data["schemaVersion"] == "0.2.0"
+    assert data["root"] == "COLONY_ROOT"
     cube = next(p for p in plan.parts if p.name == "MOD_CUBE")
     assert [max(axis)-min(axis) for axis in zip(*cube.vertices)] == [1,1,1]
     markers = {m["id"]: m["position"] for m in data["markers"]}
+    assert markers["MARK_CUBE"] == [0, .5, 0]
     assert markers["MARK_FIN"][2] > .5
     for i, axis in enumerate("XYZ"):
         position = markers["MARK_"+axis]
         assert position[i] > 0 and sum(position) == position[i]
     assert len({max(markers["MARK_"+a]) for a in "XYZ"}) == 3
+
+
+@pytest.mark.parametrize("outer", [400, 900])
+def test_radial_geometry_and_spawns(outer):
+    params = Params(outer, 42, 1, 4, 12)
+    t = params.tube
+    radius = outer - t
+    half = radius*tan(pi/128)
+    plan = colony(params)
+    parts = {part.name: part for part in plan.parts}
+    data = sidecar(plan, params)
+    assert data["schemaVersion"] == "0.2.0"
+    assert data["gravityMode"] == "unity-down"
+    with pytest.raises(ValidationError):
+        validate(dict(data, schemaVersion="0.1.0"))
+    assert len({tuple(s["position"]) for s in data["spawns"]}) >= 2
+    for spawn in data["spawns"]:
+        x, y, z = spawn["position"]
+        assert abs(x) < half and abs(z) < t
+        assert y == pytest.approx(.1)
+        assert spawn["rotation"] == [0, 0, 0, 1]
+
+    boxes = {b["id"]: b for b in data["colliders"] if b["type"] == "box"}
+    for i in range(128):
+        tag, j = f"{i//32:02}", i%32
+        a = i*pi/64
+        c, s = cos(a), sin(a)
+
+        def local(point):
+            x, y, z = point
+            y -= radius
+            return (x*c+y*s, radius-x*s+y*c, z)
+
+        floor = parts["COL_FLOOR_"+tag]
+        deck = parts["MOD_DECK_"+tag]
+        assert floor.vertices == deck.vertices and floor.faces == deck.faces
+        for index, expected in zip(deck.faces[j], [(-half,0,-t), (-half,0,t),
+                                                   (half,0,t), (half,0,-t)]):
+            assert local(deck.vertices[index]) == pytest.approx(expected)
+        # The two lips bound a virtual opening. Its normal is the cross
+        # product of the axial span and the tangent between lip samples.
+        hull = parts["INT_HULL_"+tag]
+        first = hull.faces[j*52]
+        last = hull.faces[j*52+25]
+        lower, upper, previous = (local(hull.vertices[k]) for k in
+                                  (first[3], last[2], first[0]))
+        assert lower == pytest.approx((0, t*cos(radians(50)), -t*sin(radians(50))))
+        assert upper == pytest.approx((0, lower[1], -lower[2]))
+        normal_y = (upper[2]-lower[2]) * (lower[0]-previous[0])
+        assert normal_y > 0
+        for side in (0, 1):
+            wall = boxes[f"COL_WALL_{tag}_{j:02}_{side}"]
+            assert local(wall["center"]) == pytest.approx((0,t/4,(2*side-1)*t))
+            assert wall["size"] == pytest.approx((2*half,t/2,t*.08))
+            assert wall["rotation"] == pytest.approx((0,0,sin(a/2),cos(a/2)))
+        block = boxes[f"COL_BLOCK_{tag}_{j:02}"]
+        x, y, z = local(block["center"])
+        assert (x, y, abs(z)) == pytest.approx((0, block["size"][1]/2, .45*t))
+        assert block["rotation"] == pytest.approx((0,0,sin(a/2),cos(a/2)))
+        vertices = parts["MOD_BLOCK_"+tag].vertices[8*j:8*j+8]
+        for k, point in enumerate(vertices):
+            assert local(point)[1] == pytest.approx(0 if k < 4 else 2*y)
