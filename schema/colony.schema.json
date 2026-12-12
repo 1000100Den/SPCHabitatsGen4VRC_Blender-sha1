@@ -1,0 +1,476 @@
+{
+  "type": "object",
+  "required": [
+    "schema",
+    "schemaVersion",
+    "modelFile",
+    "modelSha256",
+    "root",
+    "gravityMode",
+    "generation",
+    "modules",
+    "colliders",
+    "zones",
+    "markers",
+    "spawns",
+    "materials",
+    "textures",
+    "expected",
+    "bounds"
+  ],
+  "properties": {
+    "schema": {
+      "const": "space-colony-boundary"
+    },
+    "schemaVersion": {
+      "const": "0.1.0"
+    },
+    "modelFile": {
+      "enum": [
+        "colony.fbx",
+        "golden.fbx"
+      ]
+    },
+    "modelSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "root": {
+      "const": "COLONY_ROOT"
+    },
+    "gravityMode": {
+      "const": "unity-down"
+    },
+    "generation": {
+      "type": "object",
+      "required": [
+        "generator",
+        "version",
+        "blenderVersion",
+        "seed",
+        "parameters",
+        "exporter"
+      ],
+      "properties": {
+        "generator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blenderVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "exporter": {
+          "type": "object",
+          "minProperties": 1,
+          "required": [
+            "filepath",
+            "axis_forward",
+            "axis_up",
+            "global_scale",
+            "apply_unit_scale",
+            "apply_scale_options",
+            "path_mode",
+            "embed_textures"
+          ],
+          "properties": {
+            "filepath": {
+              "type": "string",
+              "minLength": 1
+            },
+            "axis_forward": {
+              "type": "string"
+            },
+            "axis_up": {
+              "type": "string"
+            },
+            "global_scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "apply_unit_scale": {
+              "type": "boolean"
+            },
+            "apply_scale_options": {
+              "type": "string"
+            },
+            "path_mode": {
+              "enum": [
+                "RELATIVE",
+                "AUTO",
+                "STRIP",
+                "ABSOLUTE",
+                "MATCH"
+              ]
+            },
+            "embed_textures": {
+              "const": false
+            }
+          }
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "material",
+          "triangles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(MOD|INT|EXT)_[A-Z0-9_]+$"
+          },
+          "position": {
+            "$ref": "#/definitions/vec3"
+          },
+          "material": {
+            "type": "string",
+            "pattern": "^MAT_[A-Z0-9_]+$"
+          },
+          "triangles": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "colliders": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/definitions/box"
+          },
+          {
+            "$ref": "#/definitions/mesh"
+          }
+        ]
+      },
+      "minItems": 0
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ZONE_[A-Z0-9_]+$"
+          },
+          "position": {
+            "$ref": "#/definitions/vec3"
+          }
+        }
+      },
+      "minItems": 0
+    },
+    "markers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^MARK_[A-Z0-9_]+$"
+          },
+          "position": {
+            "$ref": "#/definitions/vec3"
+          }
+        }
+      },
+      "minItems": 0
+    },
+    "spawns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "rotation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^SPAWN_[A-Z0-9_]+$"
+          },
+          "position": {
+            "$ref": "#/definitions/vec3"
+          },
+          "rotation": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        }
+      },
+      "minItems": 0
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "color",
+          "shader",
+          "vertexColor",
+          "doubleSided"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^MAT_[A-Z0-9_]+$"
+          },
+          "color": {
+            "$ref": "#/definitions/vec3"
+          },
+          "shader": {
+            "const": "unlit"
+          },
+          "vertexColor": {
+            "const": "AO"
+          },
+          "doubleSided": {
+            "const": false
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "textures": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\.png$"
+      },
+      "minItems": 0
+    },
+    "expected": {
+      "type": "object",
+      "required": [
+        "objects",
+        "triangles",
+        "renderers",
+        "slots",
+        "materials",
+        "colliderTriangles",
+        "largestProxy"
+      ],
+      "properties": {
+        "objects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "triangles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "renderers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "slots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "materials": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "colliderTriangles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "largestProxy": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "$ref": "#/definitions/vec3"
+        },
+        "max": {
+          "$ref": "#/definitions/vec3"
+        }
+      }
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "mesh": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "position",
+        "walkable",
+        "triangles"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^COL_[A-Z0-9_]+$"
+        },
+        "type": {
+          "const": "mesh"
+        },
+        "position": {
+          "$ref": "#/definitions/vec3"
+        },
+        "walkable": {
+          "const": true
+        },
+        "triangles": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "center",
+        "size",
+        "rotation"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^COL_[A-Z0-9_]+$"
+        },
+        "type": {
+          "const": "box"
+        },
+        "center": {
+          "$ref": "#/definitions/vec3"
+        },
+        "size": {
+          "$ref": "#/definitions/vec3"
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "required": [
+        "outerRadius",
+        "seed",
+        "density",
+        "minHeight",
+        "maxHeight"
+      ],
+      "properties": {
+        "outerRadius": {
+          "type": "number",
+          "minimum": 400,
+          "maximum": 900
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "density": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "minHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "maxHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "modelFile": {
+        "const": "colony.fbx"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "generation": {
+        "properties": {
+          "parameters": {
+            "$ref": "#/definitions/params"
+          }
+        }
+      },
+      "spawns": {
+        "minItems": 2
+      },
+      "zones": {
+        "minItems": 1
+      },
+      "colliders": {
+        "contains": {
+          "$ref": "#/definitions/mesh"
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "markers": {
+        "minItems": 5
+      }
+    }
+  }
+}
