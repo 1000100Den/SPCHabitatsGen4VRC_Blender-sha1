@@ -2,7 +2,52 @@
 
 Blender側でスペースコロニー（第一対象：スタンフォードトーラス）の内装モデルを手続き生成し、境界仕様v0.1に沿った受け渡しパッケージ（`colony.fbx`＋`colony.colony.json`＋テクスチャ＋`validation-a.json`）を出力する生成器。
 
-## コロニーとゴールデンマーカーの生成
+## Blender Extensions 版（4.3.2 専用）
+
+### ZIP の作成
+
+リポジトリのルートで Python 3.12 と Blender 4.3.2 を PATH に通して実行する。
+ビルド時のみ pip で依存パッケージを取得する。生成した ZIP は Git 管理外。
+
+```bash
+python scripts/build_extension.py
+blender --command extension validate out/spc_habitats-0.1.0.zip
+```
+
+ZIP にはコロニー用のコア、bpy シェル、スキーマ、jsonschema 4.17.3、
+attrs 25.3.0、pyrsistent 0.20.0 の純 Python 部分とライセンスを収録する。
+pyrsistent は任意の C 拡張を除外して Python 実装を使う。部屋生成器は含まない。
+インストール先での pip 操作や実行時のネット接続は不要。
+
+### インストールと操作
+
+1. Blender の「編集 → プリファレンス → アドオン」の右上メニューから
+   「ディスクからインストール」で `out/spc_habitats-0.1.0.zip` を選び、SPC Habitats を有効にする。
+2. 3D ビューポートで N キーを押し、**SPC Habitats** タブで **Output folder** を指定する。
+3. **Generate Colony** では **Parameters JSON** に [既定入力](examples/params-default.json)
+   または編集したコピーを指定する。**Generate Golden** は JSON 不要。
+   出力名と入力仕様は下記のヘッドレス版と共通。
+
+処理中は GUI が完了を待つ。シーン初期化、FBX 出力と検証は別プロセスで行い、
+成功後に現在のシーン直下の `SPC Habitats • Generated` へプレビューを取り込む。
+両ボタンで同じプレビューを使い、前回生成したオブジェクトのみを置き換える。
+手動で加えたオブジェクトは残る。生成物の編集を残すには別コレクションへ移動する。
+同名の既存データがあればプレビュー側に連番が付く。現在のシーンの単位設定は変更しない。
+生成に失敗した場合も前回のプレビューは残るが、出力フォルダ内の同名ファイルは
+途中まで上書きされる場合がある。保存したい出力とは別のフォルダを指定すること。
+
+### ZIP のヘッドレス検証（Bash）
+
+ビルド後、使い捨ての設定でインストール・有効化、生成、再生成、失敗時の保持、解除を確認する。
+書き込み失敗を意図的に起こすため途中に `Generation failed` が出る。
+終了コード 0 と末尾付近の `PASS extension` を確認する。
+
+```bash
+BLENDER_USER_RESOURCES=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d) \
+  blender --background --factory-startup --python-exit-code 1 --python scripts/smoke_extension.py
+```
+
+## コロニーとゴールデンマーカーの生成（ヘッドレス版）
 
 リポジトリのルートで実行する。検証環境は Python 3.12、Blender 4.3.2。セットアップ時に
 `python -m pip install -r requirements-dev.txt` を実行し、Blender 内の Python でも
