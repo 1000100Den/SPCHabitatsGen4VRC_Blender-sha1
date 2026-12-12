@@ -1,0 +1,10 @@
+{
+  "room": {"width": 6.0, "depth": 4.0, "height": 2.7},
+  "seed": 42,
+  "props": [
+    {"kind": "desk", "size": [1.2, 0.6, 0.75], "count": 2, "rule": "wall"},
+    {"kind": "chair", "size": [0.45, 0.45, 0.9], "count": 4, "rule": "grid"},
+    {"kind": "shelf", "size": [0.9, 0.3, 1.8], "count": 1, "rule": "wall"}
+  ],
+  "walkwayWidth": 0.9
+}

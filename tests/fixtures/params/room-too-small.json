@@ -1,0 +1,8 @@
+{
+  "room": {"width": 1.0, "depth": 1.0, "height": 2.7},
+  "seed": 42,
+  "props": [
+    {"kind": "desk", "size": [1.2, 0.6, 0.75], "count": 2, "rule": "wall"}
+  ],
+  "walkwayWidth": 0.9
+}
