@@ -11,9 +11,14 @@ class Params:
     density: float
     minHeight: float
     maxHeight: float
+    structures: bool = True
 
     def __post_init__(self):
         for key, value in vars(self).items():
+            if key == "structures":
+                if type(value) is not bool:
+                    raise ValueError(key)
+                continue
             if type(value) not in (float, int) or not isfinite(value):
                 raise ValueError(key)
         if type(self.seed) is not int or not 400 <= self.outerRadius <= 900:
@@ -132,6 +137,20 @@ def colony(p):
             plan.parts.append(blocks)
     for index, x in enumerate((-half/2, half/2)):
         plan.parts.append(Part(f"SPAWN_{index:02}", (x, .1, 0)))
+    if p.structures:
+        # Keep one slot per ring material within the 16-slot budget.
+        # Floor proxies share deck arrays, so always copy into fresh meshes.
+        merged = {}
+        for part in plan.parts:
+            if part.material:
+                name = part.name.rsplit("_", 1)[0] + "_RING"
+                target = merged.setdefault(name, Part(name, ring_center, part.material))
+                base = len(target.vertices)
+                target.vertices.extend(part.vertices)
+                target.faces.extend(tuple(base+i for i in face) for face in part.faces)
+        plan.parts = [part for part in plan.parts if not part.material]
+        plan.parts.extend(merged.values())
+        add_structures(plan, p)
     return plan
 
 
@@ -164,3 +183,74 @@ def occlusion(part):
             yield .65 if abs(z) == max_z else 1.
         else:
             yield 1.
+
+
+def revolve(part, profile, point, steps=32):
+    """Sweep (axial distance, radius) samples. A zero radius is a single pole."""
+    previous = None
+    for distance, radius in profile:
+        start = len(part.vertices)
+        count = steps if radius else 1
+        for i in range(count):
+            a = 2*pi*i/steps
+            part.vertices.append(point(distance, radius*cos(a), radius*sin(a)))
+        ring = [start + i % count for i in range(steps)]
+        if previous is not None:
+            for i in range(steps):
+                face = (previous[i-1], previous[i], ring[i], ring[i-1])
+                # Collapse duplicate indices at a cap centre or cone tip.
+                part.faces.append(tuple(dict.fromkeys(face)))
+        previous = ring
+
+
+def add_structures(plan, p):
+    outer, t = p.outerRadius, p.tube
+    r = outer - t
+    center = (0, r, 0)
+    hub_radius = .06*outer
+    tip = .03*outer
+    plan.colors.update(MAT_MIRROR=(.96, .98, 1), MAT_SOLAR=(.025, .07, .22),
+                       MAT_FURNACE=(.95, .42, .12))
+
+    def module(name, position, material="MAT_HULL"):
+        part = Part("MOD_" + name, position, material)
+        plan.parts.append(part)
+        return part
+
+    def axial(z, x, y):
+        return x, r+y, z
+
+    hub = module("HUB", center)
+    revolve(hub, [(-2*t, 0), (-2*t, tip), (-1.5*t, hub_radius),
+                  (1.5*t, hub_radius), (2*t, tip), (2*t, 0)], axial, 48)
+
+    inner = r-t
+    for i in range(6):
+        angle = radians(30 + 60*i)
+
+        def radial(distance, tangent, z):
+            return offset(center, angle, tangent, -distance, z)
+
+        spoke = module(f"SPOKE_{i:02}", radial((hub_radius+inner)/2, 0, 0))
+        width = .015*outer
+        revolve(spoke, [(hub_radius, 0), (hub_radius, width),
+                        (inner, width), (inner, 0)], radial)
+
+    # Apex to rim winds toward -Z on the illuminated face.
+    mirror = module("REFLECTOR", axial(.45*outer, 0, 0), "MAT_MIRROR")
+    revolve(mirror, [(.50*outer, 0), (.45*outer, .35*outer)], axial, 96)
+    furnace = module("SOLAR_FURNACE", axial(.2*outer, 0, 0), "MAT_FURNACE")
+    revolve(furnace, [(.16*outer, 0), (.24*outer, .04*outer),
+                      (.24*outer, 0)], axial)
+
+    support = module("SUPPORT", center)
+    mast = .006*outer
+    revolve(support, [(2*t, mast), (.50*outer, mast), (.50*outer, 0)], axial)
+    # The crossbar meets both inner edges halfway along the panels.
+    panel_z = -2*t - .1*outer
+    arm = .012*outer
+    box(support, (0, r, panel_z+.05*outer), (arm, arm, .1*outer))
+    box(support, (0, r, panel_z), (.12*outer, arm, arm))
+    for side, sign in (("L", -1), ("R", 1)):
+        panel = module("SOLAR_PANEL_" + side, (sign*.31*outer, r, panel_z), "MAT_SOLAR")
+        box(panel, panel.position, (.5*outer, .005*outer, .2*outer))

@@ -49,11 +49,15 @@ def build(plan, params, version, kwargs, digest):
         else:
             markers.append(entry)
     kind = "colony" if params else "golden"
+    parameters = vars(params).copy() if params else {}
+    if params and not params.structures:
+        # Preserve the legacy ring-only sidecar byte for byte.
+        del parameters["structures"]
     data = dict(schema="space-colony-boundary", schemaVersion="0.2.0",
                 root=ROOT, gravityMode="unity-down", modelFile=kind+".fbx", modelSha256=digest,
                 generation=dict(generator="SPCHabitatsGen4VRC_Blender", version="0.2.0",
                                 blenderVersion=version, seed=params.seed if params else 0,
-                                parameters=vars(params) if params else {}, exporter=kwargs),
+                                parameters=parameters, exporter=kwargs),
                 modules=modules, colliders=colliders, zones=zones, spawns=spawns, markers=markers,
                 materials=[dict(id=name, color=color, shader="unlit", vertexColor="AO",
                                 doubleSided=False) for name, color in plan.colors.items()
@@ -70,7 +74,7 @@ def validate(data):
     if data["modelFile"] == "colony.fbx":
         generation = data["generation"]
         params = generation["parameters"]
-        Params(**{key: params[key] for key in Params.__annotations__})
+        Params(**{key: params[key] for key in Params.__annotations__ if key in params})
         if generation["seed"] != params["seed"]:
             raise ValueError("inconsistent seed")
     ids = [v["id"] for key in ("modules","colliders","zones","spawns","markers","materials")

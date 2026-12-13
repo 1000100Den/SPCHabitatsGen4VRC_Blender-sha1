@@ -1,5 +1,5 @@
 from hashlib import sha256
-from math import cos, pi, sin, tan, radians
+from math import atan2, hypot, cos, pi, sin, tan, radians
 import re
 
 import pytest
@@ -16,11 +16,12 @@ def sidecar(plan, params):
 @pytest.mark.parametrize("radius", [400, 900])
 @pytest.mark.parametrize("density", [0, 1])
 def test_dimensions_and_counts(radius, density):
-    p = Params(radius, 42, density, 4, 12)
+    p = Params(radius, 42, density, 4, 12, structures=False)
     t = radius * .073
     assert p.tube == pytest.approx(t)
     plan = colony(p)
     data = sidecar(plan, p)
+    assert "structures" not in data["generation"]["parameters"]
     assert data["bounds"]["min"] == pytest.approx([-radius, -t, -t])
     assert data["bounds"]["max"] == pytest.approx([radius, 2*radius-t, t])
     assert len(data["spawns"]) == 2
@@ -34,6 +35,7 @@ def test_dimensions_and_counts(radius, density):
 @pytest.mark.parametrize("field,value", [
     ("outerRadius", 399.99), ("outerRadius", 900.01), ("outerRadius", float("nan")),
     ("density", -.1), ("density", 1.1), ("seed", True), ("seed", .5),
+    ("structures", 1), ("structures", "false"), ("structures", None),
     ("minHeight", 0), ("minHeight", 13), ("maxHeight", 30),
 ])
 def test_invalid(field, value):
@@ -99,7 +101,7 @@ def test_golden_geometry():
 
 @pytest.mark.parametrize("outer", [400, 900])
 def test_radial_geometry_and_spawns(outer):
-    params = Params(outer, 42, 1, 4, 12)
+    params = Params(outer, 42, 1, 4, 12, structures=False)
     t = params.tube
     radius = outer - t
     half = radius*tan(pi/128)
@@ -157,3 +159,65 @@ def test_radial_geometry_and_spawns(outer):
         vertices = parts["MOD_BLOCK_"+tag].vertices[8*j:8*j+8]
         for k, point in enumerate(vertices):
             assert local(point)[1] == pytest.approx(0 if k < 4 else 2*y)
+
+
+@pytest.mark.parametrize("outer", [400, 900])
+def test_structures(outer):
+    args = (outer, 42, 1, 4, 12)
+    p = Params(*args, structures=True)
+    plan = colony(p)
+    assert colony(Params(*args)) == plan
+    data = sidecar(plan, p)
+    ring = Params(*args, structures=False)
+    legacy = sidecar(colony(ring), ring)
+    validate(legacy)
+    for key in ("spawns", "colliders", "zones"):
+        assert data[key] == legacy[key]
+    assert data["expected"]["slots"] <= 16
+    assert data["expected"]["triangles"] == sum(m["triangles"] for m in data["modules"])
+    t = .073*outer
+    r = outer-t
+    assert data["bounds"]["min"] == pytest.approx((-outer, -t, -2*t-.2*outer))
+    assert data["bounds"]["max"] == pytest.approx((outer, r+outer, .5*outer))
+    positions = {m["id"]: m["position"] for m in data["modules"]}
+    parts = {m.name: m for m in plan.parts}
+    assert positions["MOD_HUB"] == pytest.approx((0, r, 0))
+    assert positions["MOD_SUPPORT"] == pytest.approx((0, r, 0))
+    for x, y, z in parts["MOD_HUB"].vertices:
+        radius = hypot(x, y-r)
+        if radius:
+            assert radius == pytest.approx((.03 if abs(z) == 2*t else .06)*outer)
+            assert abs(z) in (1.5*t, 2*t)
+
+    for i, degrees in enumerate(range(30, 360, 60)):
+        name = f"MOD_SPOKE_{i:02}"
+        a = radians(degrees)
+        mid = (.06*outer + r-t)/2
+        assert positions[name] == pytest.approx((mid*sin(a), r-mid*cos(a), 0))
+        distances = []
+        for x, y, z in parts[name].vertices:
+            assert abs(atan2(x, r-y)) > radians(15)
+            distances.append(x*sin(a) + (r-y)*cos(a))
+            radial = hypot(x*cos(a) + (y-r)*sin(a), z)
+            assert radial < 1e-9 or radial == pytest.approx(.015*outer)
+        assert (min(distances), max(distances)) == pytest.approx((.06*outer, r-t))
+
+    assert positions["MOD_REFLECTOR"] == pytest.approx((0, r, .45*outer))
+    mirror = parts["MOD_REFLECTOR"]
+    assert mirror.vertices[0] == pytest.approx((0, r, .5*outer))
+    for x, y, z in mirror.vertices[1:]:
+        assert (hypot(x, y-r), z) == pytest.approx((.35*outer, .45*outer))
+    for face in mirror.faces:
+        a, b, c = (mirror.vertices[i] for i in face)
+        assert (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) < 0
+
+    assert positions["MOD_SOLAR_FURNACE"] == pytest.approx((0, r, .2*outer))
+    furnace = parts["MOD_SOLAR_FURNACE"].vertices
+    assert max(hypot(x, y-r) for x, y, z in furnace) == pytest.approx(.04*outer)
+    assert max(z for x, y, z in furnace) - min(z for x, y, z in furnace) == pytest.approx(.08*outer)
+    for side, sign in (("L", -1), ("R", 1)):
+        name = "MOD_SOLAR_PANEL_" + side
+        assert positions[name] == pytest.approx((sign*.31*outer, r, -2*t-.1*outer))
+        xs, ys, zs = zip(*parts[name].vertices)
+        assert max(xs)-min(xs) == pytest.approx(.5*outer)
+        assert max(zs)-min(zs) == pytest.approx(.2*outer)

@@ -1,4 +1,5 @@
 """Check the source scene and the serialized FBX independently."""
+from dataclasses import replace
 import hashlib
 import json
 import sys
@@ -36,6 +37,7 @@ def smoke(directory, params):
 
 with TemporaryDirectory() as tmp:
     default = Params(**json.loads((BASE / "examples/params-default.json").read_text()))
-    for case in (default, Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):
+    for case in (default, replace(default, structures=False),
+                 Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):
         smoke(Path(tmp), case)
         print("PASS", case or "golden")
