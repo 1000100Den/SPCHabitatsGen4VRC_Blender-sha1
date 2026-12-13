@@ -224,7 +224,7 @@ def add_structures(plan, p):
     revolve(hub, [(-2*t, 0), (-2*t, tip), (-1.5*t, hub_radius),
                   (1.5*t, hub_radius), (2*t, tip), (2*t, 0)], axial, 48)
 
-    inner = r-t
+    inner = r
     for i in range(6):
         angle = radians(30 + 60*i)
 
