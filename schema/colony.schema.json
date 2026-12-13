@@ -433,6 +433,9 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "structures": {
+          "type": "boolean"
+        },
         "maxHeight": {
           "type": "number",
           "exclusiveMinimum": 0

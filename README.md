@@ -77,6 +77,7 @@ blender --background --factory-startup --python-exit-code 1 \
 | outerRadius | 外半径 400〜900 m。チューブ半径 t は外半径の 0.073 倍 |
 | seed | 整数。配置、軸方向の符号の選択、高さに使用 |
 | density | 0〜1。円周128区間それぞれに建物を置く確率 |
+| structures | 任意の真偽値。省略時は true。従来のリングのみを生成する場合は false |
 | minHeight, maxHeight | m 単位の一様分布。0 < 最小 ≤ 最大 ≤ 0.75t。シェルとの干渉を避けるため制限 |
 
 Unity の XY 平面に全周128枚の平面床を4区画に分けて配置する。軸は +Z、床の軸方向幅は 2t。
@@ -85,12 +86,19 @@ Unity の XY 平面に全周128枚の平面床を4区画に分けて配置する
 建物の軸方向幅は 0.25t、接線方向幅は中心線の一区間の弧長の55%、軸方向オフセットは ±0.45t。
 壁際と建物基部の接触陰影を近似して頂点色に格納する。Unity 側で unlit 色に乗算する想定。
 
+構造ありではハブ、スポーク6本、反射板、太陽電池2枚、太陽炉、支持部を描画専用で追加する。
+外半径を O とすると bounds の Z 範囲は [−2t−0.2O, 0.5O]、Y 最小値は −t のまま。
+16 スロット以内に収めるため、リングの描画部分は材質別に MOD_DECK_RING、
+INT_HULL_RING、MOD_BLOCK_RING（建物がある場合）へまとめる。床プロキシと ZONE は4区画のまま。
+リングのみの sidecar では従来形式を保つため structures を省略する。
+旧形式の generation.parameters を再入力する場合は `"structures": false` を補うこと。
+
 ### 受け渡しと検証
 
 [ブリーフ01](docs/brief.md)の抜粋を基にした[暫定スキーマ](schema/colony.schema.json)。
 境界仕様の正本と Unity 側の実装との突き合わせは未実施。未知フィールドは許容する。
 JSON は Unity の XYZ（m）、Blender では XZY に並べ替えて面の巻きも反転する。
-各モジュールの position は区画中央付近の床中心。ZONE は中心線上の代表点で、内向き法線の
+リングの position は統合時はトーラス中心、区画別では区画中央付近の床中心。ZONE は中心線上の代表点で、内向き法線の
 検査では各面に最も近い円形中心線上の点を使う。COL_FLOOR は非描画の歩行用メッシュ、
 壁と建物は JSON のみの box（中心、全寸法、xyzw 回転）。expected.objects はルートを含み、
 triangles は描画分、colliderTriangles は床プロキシ分を数える。
