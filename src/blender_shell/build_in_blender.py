@@ -48,8 +48,21 @@ def scene_for(plan):
                 material = bpy.data.materials.get(part.material)
                 if material is None:
                     material = bpy.data.materials.new(part.material)
-                    material.diffuse_color = (*plan.colors[part.material], 1)
-                    material.use_backface_culling = True
+                    opts = plan.overrides.get(part.material, {})
+                    rgba = opts.get("color", (*plan.colors[part.material], 1))
+                    material.diffuse_color = rgba
+                    material.use_backface_culling = not opts.get("doubleSided", False)
+                    if "shader" in opts or rgba[3] < 1:
+                        material.use_nodes = True
+                        bsdf = material.node_tree.nodes.get("Principled BSDF")
+                        bsdf.inputs["Alpha"].default_value = rgba[3]
+                        if opts.get("shader", "unlit") == "unlit":
+                            bsdf.inputs["Base Color"].default_value = (0, 0, 0, 1)
+                            bsdf.inputs["Specular IOR Level"].default_value = 0
+                            bsdf.inputs["Emission Color"].default_value = rgba
+                            bsdf.inputs["Emission Strength"].default_value = 1
+                        else:
+                            bsdf.inputs["Base Color"].default_value = rgba
                 mesh.materials.append(material)
                 ao = mesh.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="POINT")
                 for i, value in enumerate(model.occlusion(part)):

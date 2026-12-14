@@ -4,6 +4,37 @@ from math import cos, sin, isfinite, pi, tan, radians, dist, atan2, floor, ceil
 from random import Random
 
 
+COLORS = {
+    "MAT_DECK": (.45, .5, .55),
+    "MAT_HULL": (.72, .78, .8),
+    "MAT_BLOCK": (.52, .64, .73),
+    "MAT_MIRROR": (.96, .98, 1),
+    "MAT_SOLAR": (.025, .07, .22),
+    "MAT_FURNACE": (.95, .42, .12),
+}
+
+
+def validate_materials(materials):
+    if not isinstance(materials, dict):
+        raise ValueError("materials must be an object")
+    for name, opts in materials.items():
+        if name not in COLORS or not isinstance(opts, dict):
+            raise ValueError(f"materials.{name}")
+        if opts.keys() - {"color", "shader", "doubleSided"}:
+            raise ValueError(f"Unknown option for {name}")
+        if "color" in opts:
+            rgba = opts["color"]
+            if (not isinstance(rgba, (list, tuple)) or len(rgba) != 4 or
+                    any(type(c) not in (int, float) or not 0 <= c <= 1 for c in rgba)):
+                raise ValueError(f"{name}.color requires RGBA in [0, 1]")
+        if opts.get("shader", "unlit") not in ("unlit", "lit"):
+            raise ValueError(f"{name}.shader must be unlit or lit")
+        if type(opts.get("doubleSided", False)) is not bool:
+            raise ValueError(f"{name}.doubleSided must be boolean")
+        if name == "MAT_HULL" and opts.get("doubleSided"):
+            raise ValueError("Interior MAT_HULL must remain single-sided")
+
+
 @dataclass(frozen=True)
 class Params:
     outerRadius: float
@@ -16,9 +47,13 @@ class Params:
     terrainMaxHeight: float = 8
     barrierHeight: float = 4
     barrierDensity: float = 1
+    materials: dict = field(default_factory=dict, hash=False)
 
     def __post_init__(self):
         for key, value in vars(self).items():
+            if key == "materials":
+                validate_materials(value)
+                continue
             if key in ("structures", "terrain"):
                 if type(value) is not bool:
                     raise ValueError(key)
@@ -63,6 +98,7 @@ class Plan:
     parts: list = field(default_factory=list)
     boxes: list = field(default_factory=list)
     colors: dict = field(default_factory=dict)
+    overrides: dict = field(default_factory=dict)
 
 
 def offset(center, angle, x, y, z):
@@ -161,8 +197,11 @@ def colony(p):
     t = p.tube
     radius = p.outerRadius - t
     step = 2*pi / (SECTORS * STEPS)
-    plan = Plan(colors={"MAT_DECK": (.45,.5,.55), "MAT_HULL": (.72,.78,.8),
-                        "MAT_BLOCK": (.52,.64,.73)})
+    colors = COLORS.copy() if p.structures else {k: COLORS[k] for k in ("MAT_DECK", "MAT_HULL", "MAT_BLOCK")}
+    plan = Plan(colors=colors, overrides=p.materials)
+    for name, opts in p.materials.items():
+        if name in colors and "color" in opts:
+            plan.colors[name] = tuple(opts["color"][:3])
     ring_center = (0, radius, 0)
     half = radius * tan(step/2)
     edge_radius = radius / cos(step/2)
@@ -297,9 +336,6 @@ def add_structures(plan, p):
     center = (0, r, 0)
     hub_radius = .06*outer
     tip = .03*outer
-    plan.colors.update(MAT_MIRROR=(.96, .98, 1), MAT_SOLAR=(.025, .07, .22),
-                       MAT_FURNACE=(.95, .42, .12))
-
     def module(name, position, material="MAT_HULL"):
         part = Part("MOD_" + name, position, material)
         plan.parts.append(part)

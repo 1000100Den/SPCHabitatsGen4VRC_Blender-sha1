@@ -63,10 +63,23 @@ with TemporaryDirectory() as tmp:
     generated.objects.link(extra)
     custom = bpy.data.materials.new("User material")
     next(obj.data for obj in generated.objects if obj.type == 'MESH').materials.append(custom)
+    config = json.loads(Path(settings.params).read_text())
+    config["materials"] = {"MAT_SOLAR": {"shader": "lit", "doubleSided": True}}
+    source = folder / "params.json"
+    source.write_text(json.dumps(config))
+    settings.params = str(source)
+    settings.use_MAT_SOLAR = True
+    settings.MAT_SOLAR = (1, .5, .25, .5)
     before = counts()
     assert bpy.ops.spc.colony() == {'FINISHED'}
     preserved()
     assert counts() == before, (before, counts())
+    data = json.loads((folder / "colony.colony.json").read_text())
+    solar = next(m for m in data["materials"] if m["id"] == "MAT_SOLAR")
+    assert solar["overrides"] == dict(config["materials"]["MAT_SOLAR"], color=list(settings.MAT_SOLAR))
+    mat = next(m for m in bpy.data.materials if m.name.startswith("MAT_SOLAR"))
+    assert tuple(mat.diffuse_color) == tuple(settings.MAT_SOLAR)
+    assert mat.use_nodes and not mat.use_backface_culling
     assert generated.objects[extra.name] == extra
     assert len(generated.objects) == check_files(folder, "colony", "validation-a.json") + 1
     assert bpy.data.materials["User material"] == custom

@@ -50,6 +50,8 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
+    if not parameters.get("materials"):
+        parameters.pop("materials", None)
     if params and not params.terrain:
         for key in ("terrain", "terrainMaxHeight", "barrierHeight", "barrierDensity"):
             del parameters[key]
@@ -67,6 +69,11 @@ def build(plan, params, version, kwargs, digest):
                            if any(m["material"] == name for m in modules)],
                 textures=[], expected=counts(plan),
                 bounds=bounds(v for part in plan.parts for v in part.vertices))
+    # v0.2 fixes color to RGB, shader to unlit and doubleSided to false.
+    for material in data["materials"]:
+        options = plan.overrides.get(material["id"])
+        if options:
+            material["overrides"] = options
     result = json.loads(json.dumps(data, allow_nan=False))
     validate(result)
     return result
