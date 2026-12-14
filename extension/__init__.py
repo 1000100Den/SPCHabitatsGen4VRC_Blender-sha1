@@ -1,9 +1,12 @@
+import json
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import bpy
-from bpy.props import PointerProperty, StringProperty
+from bpy.props import BoolProperty, FloatVectorProperty, PointerProperty, StringProperty
+
+from .src.colony_core.model import COLORS
 
 OWNER = "spc_habitats_preview"
 MEMBERS = "spc_habitats_members"
@@ -71,6 +74,12 @@ class SPCSettings(bpy.types.PropertyGroup):
     output: StringProperty(name="Output folder", subtype='DIR_PATH')
 
 
+for key, rgb in COLORS.items():
+    SPCSettings.__annotations__["use_" + key] = BoolProperty(name=key, default=False)
+    SPCSettings.__annotations__[key] = FloatVectorProperty(
+        name=key, subtype='COLOR', size=4, min=0, max=1, default=(*rgb, 1))
+
+
 def run(operator, context, golden):
     settings = context.window_manager.spc_habitats
     try:
@@ -84,7 +93,9 @@ def run(operator, context, golden):
                        "--python-exit-code", "1", "--python", str(Path(__file__).with_name("worker.py")),
                        "--", str(path), bpy.path.abspath(settings.output)]
             if not golden:
-                command.append(bpy.path.abspath(settings.params))
+                colors = {key: list(getattr(settings, key)) for key in COLORS
+                          if getattr(settings, "use_" + key)}
+                command.extend([bpy.path.abspath(settings.params), json.dumps(colors)])
             result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, errors="replace")
             if result.returncode or not path.is_file():
@@ -124,6 +135,14 @@ class SPC_PT_habitats(bpy.types.Panel):
         settings = context.window_manager.spc_habitats
         self.layout.prop(settings, "params")
         self.layout.prop(settings, "output")
+        box = self.layout.box()
+        box.label(text="Material Settings (RGBA)")
+        for key in COLORS:
+            row = box.row()
+            row.prop(settings, "use_" + key)
+            picker = row.row()
+            picker.enabled = getattr(settings, "use_" + key)
+            picker.prop(settings, key, text="")
         self.layout.operator("spc.colony")
         self.layout.operator("spc.golden")
 

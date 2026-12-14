@@ -221,3 +221,48 @@ def test_structures(outer):
         xs, ys, zs = zip(*parts[name].vertices)
         assert max(xs)-min(xs) == pytest.approx(.5*outer)
         assert max(zs)-min(zs) == pytest.approx(.2*outer)
+
+
+def test_material_overrides():
+    options = {"color": [1, .5, 0, .25], "shader": "lit", "doubleSided": True}
+    p = Params(400, 0, .6, 4, 12, materials={"MAT_SOLAR": options})
+    data = sidecar(colony(p), p)
+    validate(data)
+    assert data["schemaVersion"] == "0.2.0"
+    mats = {m["id"]: m for m in data["materials"]}
+    assert mats["MAT_SOLAR"]["color"] == options["color"][:3]
+    assert mats["MAT_SOLAR"]["overrides"] == options
+    assert mats["MAT_DECK"] == dict(id="MAT_DECK", color=[.45, .5, .55],
+                                    shader="unlit", vertexColor="AO", doubleSided=False)
+
+
+@pytest.mark.parametrize("example", ["params-default.json", "params-terrain.json"])
+def test_legacy_materials(example):
+    import json
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "examples" / example
+    params = json.loads(source.read_text())
+    p = Params(**params)
+    empty = Params(**params, materials={})
+    data = sidecar(colony(p), p)
+    assert data == sidecar(colony(empty), empty)
+    assert "materials" not in data["generation"]["parameters"]
+    assert data["materials"] == [
+        dict(id=name, color=color, shader="unlit", vertexColor="AO", doubleSided=False)
+        for name, color in [
+            ("MAT_DECK", [.45, .5, .55]), ("MAT_HULL", [.72, .78, .8]),
+            ("MAT_BLOCK", [.52, .64, .73]), ("MAT_MIRROR", [.96, .98, 1]),
+            ("MAT_SOLAR", [.025, .07, .22]), ("MAT_FURNACE", [.95, .42, .12]),
+        ]
+    ]
+
+
+@pytest.mark.parametrize("materials", [
+    None, {"MAT_UNKNOWN": {}}, {"MAT_DECK": {"shader": "unknown"}},
+    {"MAT_BLOCK": {"color": [1, 0, 0]}}, {"MAT_BLOCK": {"color": [1, 0, 0, 2]}},
+    {"MAT_SOLAR": {"doubleSided": 1}}, {"MAT_HULL": {"doubleSided": True}},
+])
+def test_invalid_materials(materials):
+    with pytest.raises(ValueError):
+        Params(400, 0, .6, 4, 12, materials=materials)

@@ -179,3 +179,27 @@ python -m pytest -q && blender --background --factory-startup --python-exit-code
 ## ライセンス
 
 MIT License（[LICENSE](LICENSE) 参照）
+
+## コロニーのマテリアル設定
+
+生成 JSON のトップレベルに任意の `materials` を追加できます。次は太陽電池の例です。
+
+```json
+{
+  "materials": {
+    "MAT_SOLAR": {"color": [0.1, 0.3, 0.8, 0.75], "shader": "lit", "doubleSided": true}
+  }
+}
+```
+
+対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE。
+各項目は省略可能です。color は RGBA 各0〜1、shader は unlit または lit、doubleSided は真偽値です。
+内装シェルと共用の MAT_HULL は片面固定です。両面指定は薄い面に限定してください。
+未指定時は従来の色、不透明、unlit、片面を使います。
+
+アドオンの Material Settings (RGBA) で対象にチェックを入れ、色を選んで Generate Colony を実行します。
+カラーピッカーの初期値は組み込み色です。有効な欄のみ JSON の色より優先し、元ファイルは変更しません。
+
+境界仕様 v0.2 の標準欄は RGB、unlit、片面固定です。RGB は変更後の色を出力し、
+明示指定は使用中の各 `materials[].overrides` と `generation.parameters.materials` に保存します。
+追加項目を無視する読み込み側ではアルファ、lit、両面指定は反映されません。
