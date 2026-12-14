@@ -37,7 +37,10 @@ def smoke(directory, params):
 
 with TemporaryDirectory() as tmp:
     default = Params(**json.loads((BASE / "examples/params-default.json").read_text()))
+    terrain = Params(**json.loads((BASE / "examples/params-terrain.json").read_text()))
     for case in (default, replace(default, structures=False),
+                 terrain,
+                 Params(900, 1, 1, 4, 12, structures=False, terrain=True),
                  Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):
         smoke(Path(tmp), case)
         print("PASS", case or "golden")

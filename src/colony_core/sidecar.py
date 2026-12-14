@@ -50,7 +50,10 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
-    if params and not params.structures:
+    if params and not params.terrain:
+        for key in ("terrain", "terrainMaxHeight", "barrierHeight", "barrierDensity"):
+            del parameters[key]
+    if params and not params.structures and not params.terrain:
         # Preserve the legacy ring-only sidecar byte for byte.
         del parameters["structures"]
     data = dict(schema="space-colony-boundary", schemaVersion="0.2.0",
