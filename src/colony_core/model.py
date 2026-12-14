@@ -1,6 +1,6 @@
 """Geometry is in Unity metres. Faces use mathematical cross products."""
 from dataclasses import dataclass, field
-from math import cos, sin, isfinite, pi, tan, radians, dist
+from math import cos, sin, isfinite, pi, tan, radians, dist, atan2, floor, ceil
 from random import Random
 
 
@@ -12,10 +12,14 @@ class Params:
     minHeight: float
     maxHeight: float
     structures: bool = True
+    terrain: bool = False
+    terrainMaxHeight: float = 8
+    barrierHeight: float = 4
+    barrierDensity: float = 1
 
     def __post_init__(self):
         for key, value in vars(self).items():
-            if key == "structures":
+            if key in ("structures", "terrain"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
@@ -25,6 +29,11 @@ class Params:
             raise ValueError("seed or outerRadius")
         if not 0 <= self.density <= 1 or not 0 < self.minHeight <= self.maxHeight <= self.tube * .75:
             raise ValueError("density or building height")
+
+        if not 0 <= self.barrierDensity <= 1 or min(self.terrainMaxHeight, self.barrierHeight) <= 0:
+            raise ValueError("terrain or barrier parameters")
+        if self.terrainMaxHeight + self.barrierHeight > self.tube * .75:
+            raise ValueError("terrain and barrier exceed deck clearance")
 
     @property
     def tube(self):
@@ -75,6 +84,76 @@ def box(part, center, size, angle=0):
 
 SECTORS = 4
 STEPS = 32
+WALK_SECTORS = 12
+SECTOR_ANGLE = 2*pi / WALK_SECTORS
+FLAT = radians(5)
+SLOPE_STEPS = 20
+OPENING_HALF_WIDTH = 2
+
+
+def street_block(angle, radius, size):
+    # Test the widest angular extent (roof corners), not just the pivot.
+    relative = angle - round(angle / SECTOR_ANGLE) * SECTOR_ANGLE
+    return abs(relative) + atan2(size[0]/2, radius-size[1]) <= FLAT
+
+
+def strip(part, left, right, t):
+    part.quad((*left, -t), (*left, t), (*right, t), (*right, -t))
+
+
+def deck_point(radius, angle, height=0):
+    return ((radius-height)*sin(angle), radius-(radius-height)*cos(angle))
+
+
+def flat_street(deck, center, radius, step, t):
+    # Retain the original tangent planes inside the street. Add a tangent
+    # at either lip so every ramp starts at exactly the same radius.
+    first = floor((center-FLAT)/step) + 1
+    stop = ceil((center+FLAT)/step)
+    angles = [i*step for i in range(first, stop)]
+    angles = [center-FLAT, *angles, center+FLAT]
+    left = deck_point(radius, angles[0])
+    for a, b in zip(angles, angles[1:]):
+        right = deck_point(radius, (a+b)/2, radius-radius/cos((b-a)/2))
+        strip(deck, left, right, t)
+        left = right
+    strip(deck, left, deck_point(radius, angles[-1]), t)
+
+
+def add_terrain(plan, p):
+    r, t = p.outerRadius-p.tube, p.tube
+    # One additional render slot even with exterior structures enabled.
+    terrain = Part("MOD_TERRAIN_RING", (0, r, 0), "MAT_DECK")
+    plan.parts.append(terrain)
+    crests = [(i+.5)*SECTOR_ANGLE for i in range(WALK_SECTORS)]
+    for i, crest in enumerate(crests):
+        center = i * SECTOR_ANGLE
+        slope = Part(f"COL_TERRAIN_SLOPE_{i:02}", (*deck_point(r, center), 0))
+        plan.parts.append(slope)
+        # Share exact endpoints, including the wrap from sector 11 to 0.
+        for side, end in ((-1, crests[i-1]), (1, crest)):
+            left = deck_point(r, center + side*FLAT)
+            for j in range(1, SLOPE_STEPS+1):
+                u = j / SLOPE_STEPS
+                height = p.terrainMaxHeight * u*u*(3-2*u)
+                angle = center + side*(FLAT + u*(SECTOR_ANGLE/2-FLAT))
+                right = deck_point(r, end if j == SLOPE_STEPS else angle, height)
+                a, b = (left, right) if side == 1 else (right, left)
+                strip(slope, a, b, t)
+                strip(terrain, a, b, t)
+                left = right
+
+        # One pair per shared crest. Density controls coverage from each edge.
+        if p.barrierDensity:
+            width = (t-OPENING_HALF_WIDTH) * p.barrierDensity
+            size = (1, p.barrierHeight, width)
+            for k, sign in enumerate((-1, 1)):
+                point = deck_point(r, crest, p.terrainMaxHeight+p.barrierHeight/2)
+                pos = (*point, sign*(t-width/2))
+                box(terrain, pos, size, crest)
+                plan.boxes.append(dict(id=f"COL_TERRAIN_WALL_{i:02}_{k}", type="box",
+                                       center=pos, size=size,
+                                       rotation=(0, 0, sin(crest/2), cos(crest/2))))
 
 
 def colony(p):
@@ -111,8 +190,9 @@ def colony(p):
             angle = (i * STEPS + j) * step
             floor = offset(ring_center, angle, 0, -radius, 0)
             rotation = (0, 0, sin(angle/2), cos(angle/2))
-            deck.quad(*(offset(floor, angle, x, 0, z) for x, z in
-                        ((-half,-t), (-half,t), (half,t), (half,-t))))
+            if not p.terrain:
+                deck.quad(*(offset(floor, angle, x, 0, z) for x, z in
+                            ((-half,-t), (-half,t), (half,t), (half,-t))))
 
             left = profile(angle - step/2, edge_radius)
             middle = profile(angle, radius)
@@ -129,9 +209,15 @@ def colony(p):
                 height = rng.uniform(p.minHeight, p.maxHeight)
                 center = offset(floor, angle, 0, height/2, rng.choice((-1,1)) * t*.45)
                 size = (radius*step*.55, height, t*.25)
+                if p.terrain and not street_block(angle, radius, size):
+                    continue
                 box(blocks, center, size, angle)
                 plan.boxes.append(dict(id=f"COL_BLOCK_{tag}_{j:02}", type="box",
                                        center=center, size=size, rotation=rotation))
+        if p.terrain:
+            group = WALK_SECTORS // SECTORS
+            for sector in range(group*i, group*(i+1)):
+                flat_street(deck, sector*SECTOR_ANGLE, radius, step, t)
         plan.parts.append(Part("COL_FLOOR_" + tag, pivot, "", deck.vertices, deck.faces))
         if blocks.faces:
             plan.parts.append(blocks)
@@ -151,6 +237,8 @@ def colony(p):
         plan.parts = [part for part in plan.parts if not part.material]
         plan.parts.extend(merged.values())
         add_structures(plan, p)
+    if p.terrain:
+        add_terrain(plan, p)
     return plan
 
 

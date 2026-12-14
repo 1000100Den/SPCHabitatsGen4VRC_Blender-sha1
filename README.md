@@ -93,6 +93,27 @@ INT_HULL_RING、MOD_BLOCK_RING（建物がある場合）へまとめる。床�
 リングのみの sidecar では従来形式を保つため structures を省略する。
 旧形式の generation.parameters を再入力する場合は `"structures": false` を補うこと。
 
+### 全周の地形（任意）
+
+CLI の `--params` または拡張機能の入力 JSON に [params-terrain.json](examples/params-terrain.json) を指定する。
+
+| パラメータ | 既定値 | 意味 |
+|---|---:|---|
+| terrain | false | true で全周の坂と境界の隔壁を生成 |
+| terrainMaxHeight | 8 | デッキから中心向きに測った坂の最大高さ（m） |
+| barrierHeight | 4 | 坂の頂上から測った隔壁の高さ（m） |
+| barrierDensity | 1 | 中央4 mを除く幅のうち両端から隔壁で覆う割合（0〜1）。0で隔壁なし |
+
+両方の高さは正で合計は 0.75t 以下。30° ごとの街区中心から ±5° に全頂点が収まる建物だけを、
+同じシードでの位置・寸法を保って残す。街区には従来の接平面を使い、両端に ±5° の接平面を加える。
+相対角の絶対値を a 度とし、5〜15° では u = (a−5)/10、床の高さを
+terrainMaxHeight × u²(3−2u) として 0.5° 刻みで結ぶ。境界ごとに厚さ1 mの隔壁を左右に置く。
+
+描画は MOD_TERRAIN_RING にまとめ、COL_TERRAIN_SLOPE_00〜11 が各街区の左右の坂を、
+COL_TERRAIN_WALL_* が隔壁の box を表す。中央開口には歩行面が続く。
+ZONE は従来の4区画。地形有効時は structures が false でも生成パラメータに記録する。
+地形無効時は地形関連の4項目を出力しない。
+
 ### 受け渡しと検証
 
 [ブリーフ01](docs/brief.md)の抜粋を基にした[暫定スキーマ](schema/colony.schema.json)。
