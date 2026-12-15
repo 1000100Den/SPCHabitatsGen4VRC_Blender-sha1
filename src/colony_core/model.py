@@ -53,13 +53,14 @@ class Params:
     terrainRoughness: float = .5
     buildingSlots: int = 1
     buildingDetail: float = 0
+    terrainSmooth: bool = False
 
     def __post_init__(self):
         for key, value in vars(self).items():
             if key == "materials":
                 validate_materials(value)
                 continue
-            if key in ("structures", "terrain"):
+            if key in ("structures", "terrain", "terrainSmooth"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
@@ -93,6 +94,7 @@ class Part:
     material: str = ""
     vertices: list = field(default_factory=list)
     faces: list = field(default_factory=list)
+    smooth_angle: float = 0
 
     def quad(self, *points):
         start = len(self.vertices)
@@ -247,7 +249,25 @@ def relief_grid(p, sector, side):
     return axis, [[h+scale*d for d in row] for h, row in zip(base, noise)]
 
 
-def relief_slope(p, sector, side, end, slope, terrain):
+def slope_cell(part, points, shared=None, lane=False, triangles=False):
+    # Exact keys also join the common crest of sectors 11 and 0. Keep
+    # the central passage independent even where the grade is shallow.
+    indices = []
+    for point in points:
+        index = len(part.vertices)
+        if shared is not None:
+            index = shared.setdefault((lane, point), index)
+        if index == len(part.vertices):
+            part.vertices.append(point)
+        indices.append(index)
+    if triangles:
+        a, b, c, d = indices
+        part.faces.extend(((a, b, c), (a, c, d)))
+    else:
+        part.faces.append(tuple(indices))
+
+
+def relief_slope(p, sector, side, end, slope, terrain, shared):
     axis, heights = relief_grid(p, sector, side)
     r = p.outerRadius-p.tube
     for j, row in enumerate(heights):
@@ -259,10 +279,9 @@ def relief_slope(p, sector, side, end, slope, terrain):
             a, b = (previous, points) if side == 1 else (points, previous)
             for k in range(len(axis)-1):
                 # Fix the diagonal before FBX export, including for nonplanar cells.
-                for part in (slope, terrain):
-                    start = len(part.vertices)
-                    part.vertices.extend((a[k], a[k+1], b[k+1], b[k]))
-                    part.faces.extend(((start, start+1, start+2), (start, start+2, start+3)))
+                cell = (a[k], a[k+1], b[k+1], b[k])
+                slope_cell(slope, cell, triangles=True)
+                slope_cell(terrain, cell, shared, lane=k == AXIAL_STEPS, triangles=True)
         previous = points
 
 
@@ -270,6 +289,9 @@ def add_terrain(plan, p):
     r, t = p.outerRadius-p.tube, p.tube
     # One additional render slot even with exterior structures enabled.
     terrain = Part("MOD_TERRAIN_RING", (0, r, 0), "MAT_DECK")
+    shared = {} if p.terrainSmooth else None
+    if p.terrainSmooth:
+        terrain.smooth_angle = radians(45)
     plan.parts.append(terrain)
     crests = [(i+.5)*SECTOR_ANGLE for i in range(WALK_SECTORS)]
     for i, crest in enumerate(crests):
@@ -279,7 +301,7 @@ def add_terrain(plan, p):
         # Share exact endpoints, including the wrap from sector 11 to 0.
         for side, end in ((-1, crests[i-1]), (1, crest)):
             if p.terrainAmplitude:
-                relief_slope(p, i, side, end, slope, terrain)
+                relief_slope(p, i, side, end, slope, terrain, shared)
                 continue
             left = deck_point(r, center + side*FLAT)
             for j in range(1, SLOPE_STEPS+1):
@@ -289,7 +311,7 @@ def add_terrain(plan, p):
                 right = deck_point(r, end if j == SLOPE_STEPS else angle, height)
                 a, b = (left, right) if side == 1 else (right, left)
                 strip(slope, a, b, t)
-                strip(terrain, a, b, t)
+                slope_cell(terrain, ((*a, -t), (*a, t), (*b, t), (*b, -t)), shared)
                 left = right
 
         # One pair per shared crest. Density controls coverage from each edge.

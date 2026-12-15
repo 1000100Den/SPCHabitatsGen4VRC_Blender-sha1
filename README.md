@@ -103,6 +103,7 @@ CLI の `--params` または拡張機能の入力 JSON に [params-terrain.json]
 | buildingDetail | 0 | 各棟を段差・屋上・ファサードのいずれかにする確率（0〜1）。配置と独立、最大追加60三角形。衝突判定は元の箱 |
 | terrain | false | true で全周の坂と境界の隔壁を生成 |
 | terrainMaxHeight | 8 | デッキから中心向きに測った坂の最大高さ（m） |
+| terrainSmooth | false | 坂の描画法線を平滑化。中央通路の両縁と面間角度が45°を超える稜線で分離。衝突判定には影響しない |
 | terrainAmplitude | 0 | 起伏の最大偏差（m、0以上）。0で従来の形状・分割を使用 |
 | terrainRoughness | 0.5 | 0〜1。大きいほど角度・軸方向の波長が短い |
 | barrierHeight | 4 | 坂の頂上から測った隔壁の高さ（m） |

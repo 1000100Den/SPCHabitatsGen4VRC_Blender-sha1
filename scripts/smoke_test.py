@@ -35,9 +35,99 @@ def smoke(directory, params):
         raise AssertionError("negative scale accepted")
 
 
+def fbx_geometry(path):
+    """Read stored normals directly, without the importer's normal calculation."""
+    from io_scene_fbx import parse_fbx
+
+    def child(node, key):
+        return next(e for e in node.elems if e.id == key)
+
+    root, _ = parse_fbx.parse(str(path))
+    collision = {}
+    for mesh in child(root, b"Objects").elems:
+        if mesh.id != b"Geometry":
+            continue
+        name = mesh.props[1].split(b"\0")[0]
+        vertices = child(mesh, b"Vertices").props[0]
+        indices = child(mesh, b"PolygonVertexIndex").props[0]
+        if name.startswith(b"COL_"):
+            collision[name] = (vertices, indices)
+        if name.startswith(b"MOD_TERRAIN_RING"):
+            layer = child(mesh, b"LayerElementNormal")
+            assert child(layer, b"MappingInformationType").props[0] == b"ByPolygonVertex"
+            normals = child(layer, b"Normals").props[0]
+            refs = child(layer, b"NormalsIndex").props[0]
+            corners = []
+            for index, ref in zip(indices, refs, strict=True):
+                i = index if index >= 0 else ~index
+                corners.append((tuple(vertices[3*i:3*i+3]), tuple(normals[3*ref:3*ref+3])))
+    assert collision
+    return collision, corners
+
+
+def check_terrain(directory, params):
+    from collections import defaultdict
+    from math import dist
+    from colony_core.model import AXIAL_STEPS, OPENING_HALF_WIDTH, SLOPE_STEPS, WALK_SECTORS
+
+    def snapshot(enabled):
+        data = generate(directory, replace(params, terrainSmooth=enabled))
+        collision, corners = fbx_geometry(directory / data["modelFile"])
+        return (data["colliders"], collision), corners
+
+    old, flat = snapshot(False)
+    new, smooth = snapshot(True)
+    assert old == new
+    assert [p for p, n in flat] == [p for p, n in smooth]
+    # FBX triangulation can move some wall triangles to the end. Identify
+    # wall positions from the original quads before splitting into sectors.
+    mesh = bpy.data.objects["MOD_TERRAIN_RING"].data
+    wall_points = {tuple(mesh.vertices[i].co) for f in mesh.polygons
+                   if len(f.vertices) == 4 for i in f.vertices}
+    walls = [(p, n) for p, n in smooth if p in wall_points]
+    flat = [(p, n) for p, n in flat if p not in wall_points]
+    smooth = [(p, n) for p, n in smooth if p not in wall_points]
+    count = 2*SLOPE_STEPS*(2*AXIAL_STEPS+1)*6
+    assert len(flat) == WALK_SECTORS*count
+    for i in range(0, len(flat), 3):
+        assert len({n for p, n in flat[i:i+3]}) == 1
+
+    def groups(corners):
+        result = defaultdict(set)
+        for p, n in corners:
+            result[p].add(n)
+        return result
+
+    def spread(group):
+        return max(dist(a, b) for a in group for b in group)
+
+    def jumps(corners):
+        values = []
+        for i in range(0, len(corners), count):
+            for p, normals in groups(corners[i:i+count]).items():
+                if abs(p[1]) != OPENING_HALF_WIDTH:
+                    values.append(spread(normals))
+        return sum(values)/len(values)
+
+    before, after = jumps(flat), jumps(smooth)
+    print("FBX mean normal spread", before, after)
+    assert after < before * .1
+    first = groups(smooth[:count])
+    last = groups(smooth[-count:])
+    seam = first.keys() & last.keys()
+    assert len(seam) == 2*AXIAL_STEPS+2
+    for point in seam:
+        # At the passage lips both split normals must match across the seam.
+        assert first[point] == last[point]
+    assert any(spread(ns) > 1e-4 for p, ns in first.items() if abs(p[1]) == OPENING_HALF_WIDTH)
+    walls = groups(walls)
+    assert len(walls) == 16*WALK_SECTORS and all(spread(ns) > 1.4 for ns in walls.values())
+
+
 with TemporaryDirectory() as tmp:
     default = Params(**json.loads((BASE / "examples/params-default.json").read_text()))
     terrain = Params(**json.loads((BASE / "examples/params-terrain.json").read_text()))
+    check_terrain(Path(tmp), terrain)
     for case in (default, replace(default, structures=False),
                  terrain,
                  Params(900, 1, 1, 4, 12, structures=False, terrain=True),
