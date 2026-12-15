@@ -95,20 +95,22 @@ def inspect_scene(data, report):
     check("degenerate", 0, sum(t.area <= 0 for o in meshes for t in o.data.loop_triangles))
     if data["modelFile"] == "colony.fbx":
         params = Params(**data["generation"]["parameters"])
-        radius = params.outerRadius - params.tube
+        radius = params.radius if params.shape == "kalpana" else params.outerRadius - params.tube
         # Blender XZ is the Unity XY ring plane.
         axis = Vector((0, 0, radius))
         for label, surfaces in (
             ("floorWinding", proxies),
-            ("deckWinding", [o for o in render if o.name.startswith("MOD_DECK_")]),
-            ("inwardNormals", [o for o in render if o.name.startswith("INT_HULL_")]),
+            ("deckWinding", [o for o in render if o.name.startswith(("MOD_DECK_", "MOD_GROUND_", "MOD_WATER_"))]),
+            ("inwardNormals", [o for o in render if o.name.startswith(("INT_HULL_", "INT_CAP_"))]),
         ):
             bad = 0
             for o in surfaces:
                 for face in o.data.polygons:
                     point = o.matrix_world @ face.center
                     target = axis
-                    if label == "inwardNormals":
+                    if params.shape == "kalpana" and label != "inwardNormals":
+                        target = Vector((0, point.y, radius))
+                    elif params.shape == "torus" and label == "inwardNormals":
                         radial = point - axis
                         radial.y = 0
                         target = axis + radius * radial.normalized()

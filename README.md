@@ -93,6 +93,16 @@ INT_HULL_RING、MOD_BLOCK_RING（建物がある場合）へまとめる。床�
 リングのみの sidecar では従来形式を保つため structures を省略する。
 旧形式の generation.parameters を再入力する場合は `"structures": false` を補うこと。
 
+### Kalpana One
+
+CLI の `--params` または拡張機能の入力に [params-kalpana.json](examples/params-kalpana.json) を指定する。
+`shape` は `torus`（省略時）または `kalpana`。トーラスでは従来のサイドカー形式を維持する。
+Kalpana One は半径 `radius=250` m、長さ `length=325` m、`sectorWidthDegrees=30`° 固定。
+v0.2 必須の `outerRadius` は従来の高さ検証に使い、円筒の半径は変えない。
+地形と中心軸は常に生成する。軸は Unity 座標 (0, 250, z)、中央通路は |z| ≤ 2 m。
+街区は |z| ≤ 80 m、境界道路は 80–88 m、緑地は 88–152 m、端部道路は 152–162.5 m。
+水面は不透明で床と同じ当たり判定を持つ。重力は引き続き `unity-down`。
+
 ### 全周の地形（任意）
 
 CLI の `--params` または拡張機能の入力 JSON に [params-terrain.json](examples/params-terrain.json) を指定する。
