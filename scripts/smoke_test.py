@@ -127,9 +127,10 @@ def check_terrain(directory, params):
 with TemporaryDirectory() as tmp:
     default = Params(**json.loads((BASE / "examples/params-default.json").read_text()))
     terrain = Params(**json.loads((BASE / "examples/params-terrain.json").read_text()))
+    kalpana = Params(**json.loads((BASE / "examples/params-kalpana.json").read_text()))
     check_terrain(Path(tmp), terrain)
     for case in (default, replace(default, structures=False),
-                 terrain,
+                 terrain, kalpana,
                  Params(900, 1, 1, 4, 12, structures=False, terrain=True),
                  Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):
         smoke(Path(tmp), case)

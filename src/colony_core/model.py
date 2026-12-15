@@ -35,6 +35,10 @@ def validate_materials(materials):
             raise ValueError("Interior MAT_HULL must remain single-sided")
 
 
+KALPANA_RADIUS = 250
+KALPANA_LENGTH = 325
+
+
 @dataclass(frozen=True)
 class Params:
     outerRadius: float
@@ -54,9 +58,23 @@ class Params:
     buildingSlots: int = 1
     buildingDetail: float = 0
     terrainSmooth: bool = False
+    shape: str = "torus"
+    radius: float = KALPANA_RADIUS
+    length: float = KALPANA_LENGTH
+    sectorWidthDegrees: float = 30
 
     def __post_init__(self):
+        if self.shape not in ("torus", "kalpana"):
+            raise ValueError("shape")
+        if (self.radius, self.length, self.sectorWidthDegrees) != (
+                KALPANA_RADIUS, KALPANA_LENGTH, 360/WALK_SECTORS):
+            raise ValueError("Unsupported Kalpana dimensions")
+        if self.shape == "kalpana":
+            # The envelope is intrinsic to this habitat, even for legacy inputs.
+            object.__setattr__(self, "terrain", True)
         for key, value in vars(self).items():
+            if key == "shape":
+                continue
             if key == "materials":
                 validate_materials(value)
                 continue
@@ -330,6 +348,9 @@ def add_terrain(plan, p):
 
 
 def colony(p):
+    if p.shape == "kalpana":
+        from .kalpana import generate
+        return generate(p)
     rng = Random(p.seed)
     t = p.tube
     radius = p.outerRadius - t
