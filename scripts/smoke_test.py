@@ -25,6 +25,12 @@ def smoke(directory, params):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.fbx(filepath=str(path)) == {"FINISHED"}
     inspect_scene(data, directory / "roundtrip.json")
+    if params and params.landscape and params.shape == "torus":
+        decks = [o.data for o in bpy.data.objects if o.name.startswith("MOD_DECK_")]
+        assert decks
+        for deck in decks:
+            colors = deck.color_attributes["AO"].data
+            assert len({tuple(round(c, 2) for c in v.color[:3]) for v in colors}) == 3
     bpy.data.objects[data["modules"][0]["id"]].scale.x = -1
     try:
         inspect_scene(data, directory / "negative.json")

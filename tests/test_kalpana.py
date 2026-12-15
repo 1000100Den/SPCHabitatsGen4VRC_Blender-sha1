@@ -41,7 +41,8 @@ def test_legacy_default():
 def test_budget_and_sidecar(habitat):
     parts, data = habitat
     params = data["generation"]["parameters"]
-    assert Params(**params) == example("kalpana")
+    assert "landscape" not in params
+    assert Params(**params, landscape=True) == example("kalpana")
     assert (params["shape"], params["radius"], params["length"],
             params["sectorWidthDegrees"]) == ("kalpana", 250, 325, 30)
     assert data["schemaVersion"] == "0.2.0"
@@ -63,7 +64,7 @@ def test_budget_and_sidecar(habitat):
 def test_lots_and_zones(habitat):
     parts, data = habitat
     for name, low, high in (("MOD_GROUND_CITY", 2, 80), ("MOD_GROUND_PARK", 88, 152),
-                            ("MOD_WATER_LAKE", 104, 136)):
+                            ("MOD_WATER_LAKE", 88, 152)):
         values = [abs(z) for _, _, z in parts[name].vertices]
         assert (min(values), max(values)) == (low, high)
     assert {abs(z) for _, _, z in parts["MOD_GROUND_ROAD"].vertices} == {
