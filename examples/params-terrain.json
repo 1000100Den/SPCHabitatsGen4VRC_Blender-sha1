@@ -2,6 +2,8 @@
   "outerRadius": 400,
   "seed": 0,
   "density": 0.6,
+  "buildingSlots": 3,
+  "buildingDetail": 1,
   "minHeight": 4,
   "maxHeight": 12,
   "terrain": true,
