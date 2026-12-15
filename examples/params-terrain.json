@@ -6,6 +6,8 @@
   "maxHeight": 12,
   "terrain": true,
   "terrainMaxHeight": 8,
+  "terrainAmplitude": 2,
+  "terrainRoughness": 0.5,
   "barrierHeight": 4,
   "barrierDensity": 1
 }

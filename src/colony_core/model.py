@@ -49,6 +49,9 @@ class Params:
     barrierDensity: float = 1
     materials: dict = field(default_factory=dict, hash=False)
 
+    terrainAmplitude: float = 0
+    terrainRoughness: float = .5
+
     def __post_init__(self):
         for key, value in vars(self).items():
             if key == "materials":
@@ -65,6 +68,8 @@ class Params:
         if not 0 <= self.density <= 1 or not 0 < self.minHeight <= self.maxHeight <= self.tube * .75:
             raise ValueError("density or building height")
 
+        if self.terrainAmplitude < 0 or not 0 <= self.terrainRoughness <= 1:
+            raise ValueError("terrain amplitude or roughness")
         if not 0 <= self.barrierDensity <= 1 or min(self.terrainMaxHeight, self.barrierHeight) <= 0:
             raise ValueError("terrain or barrier parameters")
         if self.terrainMaxHeight + self.barrierHeight > self.tube * .75:
@@ -156,6 +161,72 @@ def flat_street(deck, center, radius, step, t):
     strip(deck, left, deck_point(radius, angles[-1]), t)
 
 
+AXIAL_STEPS = 8  # per side of the central opening
+MAX_GRADE = .6
+
+
+def relief_grid(p, sector, side):
+    """Bound the radial and axial components together on every triangle."""
+    sector %= WALK_SECTORS
+    rng = Random(f"terrain:{p.seed}:{sector}:{side}")
+    phases = [rng.uniform(0, 2*pi) for _ in range(4)]
+    freq = 1 + 3*p.terrainRoughness
+    dz = (p.tube-OPENING_HALF_WIDTH)/AXIAL_STEPS
+    axis = [OPENING_HALF_WIDTH+k*dz for k in range(AXIAL_STEPS)] + [p.tube]
+    axis = [-z for z in reversed(axis)] + axis
+    peak = p.terrainMaxHeight
+    base, noise = [], []
+    for j in range(SLOPE_STEPS+1):
+        u = j/SLOPE_STEPS
+        h = peak*u*u*(3-2*u)
+        base.append(h)
+        row = []
+        for z in axis:
+            v = z/p.tube
+            fade = min(1, (abs(z)-OPENING_HALF_WIDTH)/(2*dz))
+            wave = sum(sin(pi*freq*(u+a*v)+phase)
+                       for a, phase in zip((1, -.7, .4, -1.3), phases))/4
+            # Keep the last strip under the wall independent of the seed.
+            envelope = 16*u*u*(1-u)**2 if j < SLOPE_STEPS-1 else 0
+            delta = min(p.terrainAmplitude, peak)*envelope*fade**2*wave
+            row.append(max(-h, min(peak-h, delta)))
+        noise.append(row)
+
+    # Shortest circumferential run at peak radius. Reserve the base
+    # grade first, then scale the entire perturbation by the worst cell.
+    step = (SECTOR_ANGLE/2-FLAT)/SLOPE_STEPS
+    run = (p.outerRadius-p.tube-peak)*sin(step)
+    scale = 1
+    for j, (a, b) in enumerate(zip(noise, noise[1:])):
+        budget = MAX_GRADE - tan(step/2) - (base[j+1]-base[j])/run
+        for k in range(len(axis)-1):
+            angular = max(abs(b[l]-a[l]) for l in (k, k+1))/run
+            axial = max(abs(row[k+1]-row[k]) for row in (a, b))/(axis[k+1]-axis[k])
+            grade = (angular**2+axial**2)**.5
+            if grade > budget:
+                scale = min(scale, max(0, budget)/grade)
+    return axis, [[h+scale*d for d in row] for h, row in zip(base, noise)]
+
+
+def relief_slope(p, sector, side, end, slope, terrain):
+    axis, heights = relief_grid(p, sector, side)
+    r = p.outerRadius-p.tube
+    for j, row in enumerate(heights):
+        angle = sector*SECTOR_ANGLE + side*(FLAT+j/SLOPE_STEPS*(SECTOR_ANGLE/2-FLAT))
+        if j == SLOPE_STEPS:
+            angle = end
+        points = [(*deck_point(r, angle, h), z) for z, h in zip(axis, row)]
+        if j:
+            a, b = (previous, points) if side == 1 else (points, previous)
+            for k in range(len(axis)-1):
+                # Fix the diagonal before FBX export, including for nonplanar cells.
+                for part in (slope, terrain):
+                    start = len(part.vertices)
+                    part.vertices.extend((a[k], a[k+1], b[k+1], b[k]))
+                    part.faces.extend(((start, start+1, start+2), (start, start+2, start+3)))
+        previous = points
+
+
 def add_terrain(plan, p):
     r, t = p.outerRadius-p.tube, p.tube
     # One additional render slot even with exterior structures enabled.
@@ -168,6 +239,9 @@ def add_terrain(plan, p):
         plan.parts.append(slope)
         # Share exact endpoints, including the wrap from sector 11 to 0.
         for side, end in ((-1, crests[i-1]), (1, crest)):
+            if p.terrainAmplitude:
+                relief_slope(p, i, side, end, slope, terrain)
+                continue
             left = deck_point(r, center + side*FLAT)
             for j in range(1, SLOPE_STEPS+1):
                 u = j / SLOPE_STEPS
@@ -182,9 +256,11 @@ def add_terrain(plan, p):
         # One pair per shared crest. Density controls coverage from each edge.
         if p.barrierDensity:
             width = (t-OPENING_HALF_WIDTH) * p.barrierDensity
-            size = (1, p.barrierHeight, width)
+            # Extend only the foot below the crest across the half-thickness.
+            embed = min(p.terrainMaxHeight, MAX_GRADE/2) if p.terrainAmplitude else 0
+            size = (1, p.barrierHeight+embed, width)
             for k, sign in enumerate((-1, 1)):
-                point = deck_point(r, crest, p.terrainMaxHeight+p.barrierHeight/2)
+                point = deck_point(r, crest, p.terrainMaxHeight+(p.barrierHeight-embed)/2)
                 pos = (*point, sign*(t-width/2))
                 box(terrain, pos, size, crest)
                 plan.boxes.append(dict(id=f"COL_TERRAIN_WALL_{i:02}_{k}", type="box",
