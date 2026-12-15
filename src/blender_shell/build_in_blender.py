@@ -69,7 +69,8 @@ def scene_for(plan):
                 mesh.materials.append(material)
                 ao = mesh.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="POINT")
                 for i, value in enumerate(model.occlusion(part)):
-                    ao.data[i].color = (value, value, value, 1)
+                    tint = part.tints[i] if part.tints else (1, 1, 1)
+                    ao.data[i].color = (*(value*c for c in tint), 1)
         obj = bpy.data.objects.new(part.name, mesh)
         scene.collection.objects.link(obj)
         obj.parent = root

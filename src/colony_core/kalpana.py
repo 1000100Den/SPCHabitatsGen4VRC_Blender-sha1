@@ -2,6 +2,7 @@
 from math import cos, sin, pi, radians
 from random import Random
 
+from .landscape import lake_cells
 from .model import (COLORS, FLAT, KALPANA_RADIUS as RADIUS, KALPANA_LENGTH,
                     OPENING_HALF_WIDTH, SECTOR_ANGLE, WALK_SECTORS,
                     Part, Plan, box, building, deck_point, offset, revolve,
@@ -115,6 +116,7 @@ def generate(p):
         pivot = (*deck_point(RADIUS, i*SECTOR_ANGLE), 0)
         floor = Part(f"COL_FLOOR_{i:02}", pivot)
         plan.parts.extend([Part(f"ZONE_{i:02}", pivot), floor])
+        lakes = {side: lake_cells(p.seed, i, side) for side in (-1, 1)} if p.landscape else {}
         columns = list(section(p, i))
         for (_, left), (degree, right) in zip(columns, columns[1:]):
             # Close the variable-height end cuts against the circular shell.
@@ -127,6 +129,10 @@ def generate(p):
                 rims.quad(*(edge if end > 0 else reversed(edge)))
             for k, (a, b) in enumerate(zip(GRID, GRID[1:])):
                 key = surface((a+b)/2, -5 < degree <= 5)
+                if lakes and key in ("PARK", "WATER"):
+                    side = 1 if a >= 0 else -1
+                    cell_id = degree, min(abs(a), abs(b))
+                    key = "WATER" if cell_id in lakes[side] else "PARK"
                 cell = left[k], left[k+1], right[k+1], right[k]
                 slope_cell(floor, cell, triangles=True)
                 slope_cell(surfaces[key], cell, shared[key], a < 0 < b, triangles=True)

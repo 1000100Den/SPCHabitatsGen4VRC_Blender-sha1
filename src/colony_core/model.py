@@ -66,6 +66,7 @@ class Params:
     radius: float = KALPANA_RADIUS
     length: float = KALPANA_LENGTH
     sectorWidthDegrees: float = 30
+    landscape: bool = False
 
     def __post_init__(self):
         if self.shape not in ("torus", "kalpana"):
@@ -82,7 +83,7 @@ class Params:
             if key == "materials":
                 validate_materials(value)
                 continue
-            if key in ("structures", "terrain", "terrainSmooth"):
+            if key in ("structures", "terrain", "terrainSmooth", "landscape"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
@@ -117,6 +118,7 @@ class Part:
     vertices: list = field(default_factory=list)
     faces: list = field(default_factory=list)
     smooth_angle: float = 0
+    tints: list = field(default_factory=list)
 
     def quad(self, *points):
         start = len(self.vertices)
@@ -359,7 +361,10 @@ def colony(p):
     t = p.tube
     radius = p.outerRadius - t
     step = 2*pi / (SECTORS * STEPS)
-    colors = COLORS.copy() if p.structures else {k: COLORS[k] for k in ("MAT_DECK", "MAT_HULL", "MAT_BLOCK")}
+    materials = ["MAT_DECK", "MAT_HULL", "MAT_BLOCK"]
+    if p.structures:
+        materials.extend(("MAT_MIRROR", "MAT_SOLAR", "MAT_FURNACE"))
+    colors = {k: COLORS[k] for k in materials}
     plan = Plan(colors=colors, overrides=p.materials)
     for name, opts in p.materials.items():
         if name in colors and "color" in opts:
@@ -428,6 +433,9 @@ def colony(p):
             group = WALK_SECTORS // SECTORS
             for sector in range(group*i, group*(i+1)):
                 flat_street(deck, sector*SECTOR_ANGLE, radius, step, t)
+        if p.landscape:
+            from .landscape import plant_deck
+            plant_deck(deck, p, radius)
         plan.parts.append(Part("COL_FLOOR_" + tag, pivot, "", deck.vertices, deck.faces))
         if blocks.faces:
             plan.parts.append(blocks)
@@ -443,6 +451,7 @@ def colony(p):
                 target = merged.setdefault(name, Part(name, ring_center, part.material))
                 base = len(target.vertices)
                 target.vertices.extend(part.vertices)
+                target.tints.extend(part.tints)
                 target.faces.extend(tuple(base+i for i in face) for face in part.faces)
         plan.parts = [part for part in plan.parts if not part.material]
         plan.parts.extend(merged.values())
