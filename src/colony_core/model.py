@@ -51,6 +51,8 @@ class Params:
 
     terrainAmplitude: float = 0
     terrainRoughness: float = .5
+    buildingSlots: int = 1
+    buildingDetail: float = 0
 
     def __post_init__(self):
         for key, value in vars(self).items():
@@ -63,6 +65,10 @@ class Params:
                 continue
             if type(value) not in (float, int) or not isfinite(value):
                 raise ValueError(key)
+        if type(self.buildingSlots) is not int or not 1 <= self.buildingSlots <= 3:
+            raise ValueError("buildingSlots")
+        if not 0 <= self.buildingDetail <= 1:
+            raise ValueError("buildingDetail")
         if type(self.seed) is not int or not 400 <= self.outerRadius <= 900:
             raise ValueError("seed or outerRadius")
         if not 0 <= self.density <= 1 or not 0 < self.minHeight <= self.maxHeight <= self.tube * .75:
@@ -132,10 +138,43 @@ SLOPE_STEPS = 20
 OPENING_HALF_WIDTH = 2
 
 
-def street_block(angle, radius, size):
-    # Test the widest angular extent (roof corners), not just the pivot.
+def street_block(angle, radius, size, x=0):
     relative = angle - round(angle / SECTOR_ANGLE) * SECTOR_ANGLE
-    return abs(relative) + atan2(size[0]/2, radius-size[1]) <= FLAT
+    # An off-centre slot can be closest to the lip at either floor or roof.
+    return all(abs(relative + atan2(edge, r)) <= FLAT
+               for edge in (x-size[0]/2, x+size[0]/2)
+               for r in (radius, radius-size[1]))
+
+
+def building(part, center, size, angle, p, identifier):
+    """Compose up to six boxes in normalized local bounds."""
+    if not p.buildingDetail:
+        return box(part, center, size, angle)
+    rng = Random(f"building:{p.seed}:{identifier}")
+    if rng.random() >= p.buildingDetail:
+        return box(part, center, size, angle)
+
+    w, h, d = size
+
+    def piece(x, y, z, width, height, depth):
+        pos = offset(center, angle, x*w, (y-.5)*h, z*d)
+        box(part, pos, (width*w, height*h, depth*d), angle)
+
+    style = rng.choice(("setback", "roof", "facade"))
+    if style == "setback":
+        piece(0, .3, 0, 1, .6, 1)
+        piece(0, .8, 0, .72, .4, .7)
+    elif style == "roof":
+        piece(0, .425, 0, 1, .85, 1)
+        for side in (-1, 1):
+            piece(.46*side, .89, 0, .08, .08, 1)
+            piece(0, .89, .46*side, .84, .08, .08)
+        piece(.1, .925, 0, .45, .15, .36)
+    else:
+        piece(0, .5, 0, 1, 1, .8)
+        for side in (-1, 1):
+            for x in (-.28, .28):
+                piece(x, .5, .45*side, .22, 1, .1)
 
 
 def strip(part, left, right, t):
@@ -320,14 +359,23 @@ def colony(p):
                 plan.boxes.append(dict(id=f"COL_WALL_{tag}_{j:02}_{int(side>0)}", type="box",
                                        center=offset(floor, angle, 0, t/4, side*t),
                                        size=(2*half, t/2, t*.08), rotation=rotation))
-            if rng.random() < p.density:
-                height = rng.uniform(p.minHeight, p.maxHeight)
-                center = offset(floor, angle, 0, height/2, rng.choice((-1,1)) * t*.45)
-                size = (radius*step*.55, height, t*.25)
-                if p.terrain and not street_block(angle, radius, size):
+            slots = p.buildingSlots
+            pitch = radius*step / slots
+            for slot in range(slots):
+                if rng.random() >= p.density:
                     continue
-                box(blocks, center, size, angle)
-                plan.boxes.append(dict(id=f"COL_BLOCK_{tag}_{j:02}", type="box",
+                height = rng.uniform(p.minHeight, p.maxHeight)
+                # Keep the outer roof corners within the facet even at max height.
+                x = (slot - (slots-1)/2) * pitch
+                center = offset(floor, angle, x, height/2, rng.choice((-1,1)) * t*.45)
+                size = (pitch*(.55 if slots == 1 else .7), height, t*.25)
+                if p.terrain and not street_block(angle, radius, size, x):
+                    continue
+                identifier = f"COL_BLOCK_{tag}_{j:02}"
+                if slots > 1:
+                    identifier += f"_{slot}"
+                building(blocks, center, size, angle, p, identifier)
+                plan.boxes.append(dict(id=identifier, type="box",
                                        center=center, size=size, rotation=rotation))
         if p.terrain:
             group = WALK_SECTORS // SECTORS

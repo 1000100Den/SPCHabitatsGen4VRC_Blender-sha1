@@ -50,6 +50,10 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
+    if params and params.buildingSlots == 1:
+        del parameters["buildingSlots"]
+    if params and not params.buildingDetail:
+        del parameters["buildingDetail"]
     if not parameters.get("materials"):
         parameters.pop("materials", None)
     if params and (not params.terrain or not params.terrainAmplitude):
