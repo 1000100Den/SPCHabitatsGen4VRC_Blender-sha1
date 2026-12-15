@@ -99,7 +99,7 @@ def test_terrain_disabled(structures):
 
 
 @pytest.mark.parametrize("options", [
-    {"terrain": 1}, {"terrainMaxHeight": -1}, {"barrierDensity": 1.1},
+    {"terrain": 1}, {"terrainSmooth": 1}, {"terrainMaxHeight": -1}, {"barrierDensity": 1.1},
     {"barrierHeight": 0}, {"terrainMaxHeight": 20, "barrierHeight": 5},
 ])
 def test_invalid_terrain(options):
@@ -187,3 +187,37 @@ def test_relief_mesh(outer, amp, rough):
 def test_relief_params(kwargs):
     with pytest.raises(ValueError):
         Params(400, 0, 1, 4, 12, **kwargs)
+
+
+def test_legacy_terrain_output():
+    """Reference from 0f6f9b4, params-terrain.json before smoothing (CPython/Linux)."""
+    import hashlib
+    import json
+    from pathlib import Path
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+    options = json.loads((Path(__file__).parents[1] / "examples/params-terrain.json").read_text())
+    assert options.pop("terrainSmooth") is True
+    p = Params(**options, terrainSmooth=False)
+    assert p == Params(**options)
+    plan = colony(p)
+    assert all(not part.smooth_angle for part in plan.parts)
+    geometry = [(part.vertices, part.faces) for part in plan.parts]
+    assert digest(geometry) == "4c3289f3417c7cd37991ee1276f70fc9fcd9b5795f1efca824e5f16e3421d78c"
+    assert digest(metadata(plan, p)) == "86cd09535eee6dc226f80b31a3c0aaf66ee4e422e694130f6c2f155e1b84c40c"
+
+
+@pytest.mark.parametrize("amplitude", [0, 2])
+def test_smoothing_preserves_collision_and_faces(amplitude):
+    p = Params(400, 42, 1, 4, 12, terrain=True, terrainAmplitude=amplitude)
+    smooth = replace(p, terrainSmooth=True)
+    before, after = colony(p), colony(smooth)
+    assert metadata(before, p)["colliders"] == metadata(after, smooth)["colliders"]
+    for a, b in zip(before.parts, after.parts, strict=True):
+        if a.name != "MOD_TERRAIN_RING":
+            assert a == b
+        else:
+            assert [[a.vertices[i] for i in f] for f in a.faces] == [
+                [b.vertices[i] for i in f] for f in b.faces]

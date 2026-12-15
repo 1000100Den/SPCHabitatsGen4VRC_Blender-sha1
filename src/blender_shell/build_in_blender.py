@@ -41,6 +41,9 @@ def scene_for(plan):
             vertices = [Vector(xyz(v)) - pivot for v in part.vertices]
             mesh.from_pydata(vertices, [], [f[::-1] for f in part.faces])
             mesh.update()
+            if part.smooth_angle:
+                mesh.shade_smooth()
+                mesh.set_sharp_from_angle(angle=part.smooth_angle)
             uv = mesh.uv_layers.new(name="UV0")
             for loop in mesh.loops:
                 uv.data[loop.index].uv = ((0,0),(1,0),(1,1),(0,1))[loop.index % 4]
