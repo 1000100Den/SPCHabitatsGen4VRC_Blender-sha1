@@ -11,6 +11,10 @@ COLORS = {
     "MAT_MIRROR": (.96, .98, 1),
     "MAT_SOLAR": (.025, .07, .22),
     "MAT_FURNACE": (.95, .42, .12),
+    "MAT_PARK": (.21, .46, .24),
+    "MAT_WATER": (.08, .38, .58),
+    "MAT_ROAD": (.27, .3, .32),
+    "MAT_LIGHT": (1, .96, .78),
 }
 
 
