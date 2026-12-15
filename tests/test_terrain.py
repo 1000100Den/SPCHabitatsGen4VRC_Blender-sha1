@@ -105,3 +105,85 @@ def test_terrain_disabled(structures):
 def test_invalid_terrain(options):
     with pytest.raises(ValueError):
         Params(400, 1, 1, 4, 12, **options)
+
+
+def test_relief_period_and_random_stream():
+    from colony_core.model import relief_grid
+
+    p = Params(400, 42, 1, 4, 12, terrain=True, terrainAmplitude=2)
+    grids = [relief_grid(p, i, 1) for i in range(12)]
+    assert grids == [relief_grid(p, i+12, 1) for i in range(12)]
+    assert len({tuple(rows[10]) for axis, rows in grids}) == 12
+    assert grids[0] != relief_grid(replace(p, seed=43), 0, 1)
+    assert grids[0] != relief_grid(replace(p, terrainRoughness=1), 0, 1)
+    zero = replace(p, terrainAmplitude=0, terrainRoughness=1)
+    legacy = Params(400, 42, 1, 4, 12, terrain=True)
+    original = colony(legacy)
+    assert colony(zero) == original
+    assert metadata(original, zero) == metadata(original, legacy)
+    assert "terrainAmplitude" not in metadata(original, zero)["generation"]["parameters"]
+    noisy = colony(p)
+    assert [b for b in noisy.boxes if b["id"].startswith("COL_BLOCK")] == [
+        b for b in original.boxes if b["id"].startswith("COL_BLOCK")]
+    assert next(m for m in noisy.parts if m.name == "MOD_BLOCK_RING") == next(
+        m for m in original.parts if m.name == "MOD_BLOCK_RING")
+
+
+@pytest.mark.parametrize("outer,amp,rough", [(400, 2, .5), (900, 100, 1), (400, .1, 0)])
+def test_relief_mesh(outer, amp, rough):
+    p = Params(outer, 7, 1, 4, 12, terrain=True, terrainAmplitude=amp,
+               terrainRoughness=rough, terrainMaxHeight=outer*.073*.75-4)
+    plan = colony(p)
+    data = metadata(plan, p)
+    assert data["bounds"]["min"][1] == pytest.approx(-p.tube)
+    assert Params(**data["generation"]["parameters"]) == p
+    assert all(data["expected"][k] <= limit for k, limit in LIMITS.items())
+    for box in plan.boxes:
+        x, y, z = box["center"]
+        assert abs(z)-box["size"][2]/2 >= 2-1e-9
+        if box["id"].startswith("COL_TERRAIN_WALL_"):
+            h = outer-p.tube-hypot(x, outer-p.tube-y)
+            assert h+box["size"][1]/2 == pytest.approx(.75*p.tube)
+            assert h-box["size"][1]/2 < p.terrainMaxHeight
+
+    def triangles(part):
+        return {tuple(part.vertices[k] for k in f) for f in part.faces if len(f) == 3}
+
+    ring = next(m for m in plan.parts if m.name == "MOD_TERRAIN_RING")
+    visible = triangles(ring)
+    slopes = [m for m in plan.parts if m.name.startswith("COL_TERRAIN_SLOPE")]
+    assert len(slopes) == 12
+    r = outer-p.tube
+    for i, part in enumerate(slopes):
+        seam = set(part.vertices) & set(slopes[(i+1)%12].vertices)
+        assert len(seam) == 18
+        samples = {}
+        for x, y, z in set(part.vertices):
+            angle = abs((degrees(atan2(x, r-y))-30*i+180) % 360-180)
+            u = (angle-5)/10
+            h = r-hypot(x, r-y)
+            delta = h-p.terrainMaxHeight*u*u*(3-2*u)
+            assert -1e-9 <= h <= p.terrainMaxHeight+1e-9
+            assert abs(delta) <= amp+1e-9
+            if abs(z) <= 2 or u < 1e-9 or (x, y, z) in seam:
+                assert abs(delta) < 1e-9
+            if abs(u-.5) < 1e-9 and z > 2:
+                samples[z] = delta
+        assert max(samples.values())-min(samples.values()) > 1e-6
+        faces = triangles(part)
+        assert len(faces) == 1360
+        assert faces <= visible
+        # Project each triangle normal onto the inward radius at its first vertex.
+        for a, b, c in faces:
+            x, y, z = (v-w for v, w in zip(b, a))
+            l, m, n = (v-w for v, w in zip(c, a))
+            nx, ny, nz = y*n-z*m, z*l-x*n, x*m-y*l
+            radial = abs(-nx*a[0]+ny*(r-a[1]))/hypot(a[0], r-a[1])
+            assert hypot(nx, ny, nz) <= radial*hypot(1, .6)
+
+
+@pytest.mark.parametrize("kwargs", [{"terrainAmplitude": -1}, {"terrainRoughness": 1.1},
+                                    {"terrainRoughness": -.1}])
+def test_relief_params(kwargs):
+    with pytest.raises(ValueError):
+        Params(400, 0, 1, 4, 12, **kwargs)

@@ -52,6 +52,8 @@ def build(plan, params, version, kwargs, digest):
     parameters = vars(params).copy() if params else {}
     if not parameters.get("materials"):
         parameters.pop("materials", None)
+    if params and (not params.terrain or not params.terrainAmplitude):
+        del parameters["terrainAmplitude"], parameters["terrainRoughness"]
     if params and not params.terrain:
         for key in ("terrain", "terrainMaxHeight", "barrierHeight", "barrierDensity"):
             del parameters[key]
