@@ -312,6 +312,16 @@
           "vertexColor": {
             "const": "AO"
           },
+          "overrides": {
+            "type": "object",
+            "properties": {
+              "alpha": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          },
           "doubleSided": {
             "const": false
           }

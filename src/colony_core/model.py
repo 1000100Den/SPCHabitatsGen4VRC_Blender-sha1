@@ -22,13 +22,22 @@ COLORS = {
 TREE_COLORS = {"MAT_TRUNK": (.32, .15, .065), "MAT_LEAF": (.095, .39, .14)}
 
 
-def validate_materials(materials):
+def validate_materials(materials, shape):
     if not isinstance(materials, dict):
         raise ValueError("materials must be an object")
     for name, opts in materials.items():
-        if (name not in COLORS and name not in TREE_COLORS) or not isinstance(opts, dict):
+        glass = shape == "kalpana" and name == "MAT_GLASS"
+        if (not glass and name not in COLORS and name not in TREE_COLORS) or not isinstance(opts, dict):
             raise ValueError(f"materials.{name}")
-        if opts.keys() - {"color", "shader", "doubleSided"}:
+        allowed = {"color", "shader", "doubleSided"}
+        if glass:
+            allowed.update(("alpha", "lit"))
+            alpha = opts.get("alpha", 1)
+            if type(alpha) not in (int, float) or not 0 <= alpha <= 1:
+                raise ValueError(f"{name}.alpha must be in [0, 1]")
+            if type(opts.get("lit", False)) is not bool:
+                raise ValueError(f"{name}.lit must be boolean")
+        if opts.keys() - allowed:
             raise ValueError(f"Unknown option for {name}")
         if "color" in opts:
             rgba = opts["color"]
@@ -91,7 +100,7 @@ class Params:
             if key == "shape":
                 continue
             if key == "materials":
-                validate_materials(value)
+                validate_materials(value, self.shape)
                 continue
             if key in ("structures", "terrain", "terrainSmooth", "landscape",
                        "buildingWindows", "terrainDense", "trees"):

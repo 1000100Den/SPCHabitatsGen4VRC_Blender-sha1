@@ -279,10 +279,26 @@ MIT License（[LICENSE](LICENSE) 参照）
 ```
 
 対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_WINDOW、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE、MAT_TRUNK、MAT_LEAF。
-Kalpana では MAT_PARK、MAT_WATER、MAT_ROAD、MAT_LIGHT も指定できます。
+Kalpana では MAT_PARK、MAT_WATER、MAT_ROAD、MAT_LIGHT、MAT_GLASS も指定できます。
 各項目は省略可能です。color は RGBA 各0〜1、shader は unlit または lit、doubleSided は真偽値です。
 内装シェルと共用の MAT_HULL は片面固定です。両面指定は薄い面に限定してください。
-未指定時は従来の色、不透明、unlit、片面を使います。
+未指定時は組み込み色、unlit、片面を使います。MAT_GLASS 以外は不透明です。
+
+Kalpana の両端の壁（`INT_CAP_WALL_A/B`）には薄い青灰色の MAT_GLASS を使います。
+既定の RGBA は `[0.68, 0.80, 0.88, 0.25]` です。生成 JSON での指定例を示します。
+
+```json
+{
+  "materials": {
+    "MAT_GLASS": {"color": [0.6, 0.75, 0.9, 1], "alpha": 0.4, "shader": "lit"}
+  }
+}
+```
+
+MAT_GLASS では `alpha`（0〜1 の数値）が RGBA の第4成分に優先します。
+`lit`（真偽値）も使えます。両方指定した場合は `shader` が優先されます。
+既定値を含む適用後の透明度はサイドカーの `materials[].overrides.alpha` と
+`overrides.color[3]` に同じ値で保存します。`generation.parameters.materials` は入力指定を保持します。
 
 アドオンの Material Settings (RGBA) で対象にチェックを入れ、色を選んで Generate Colony を実行します。
 カラーピッカーの初期値は組み込み色です。有効な欄のみ JSON の色より優先し、元ファイルは変更しません。

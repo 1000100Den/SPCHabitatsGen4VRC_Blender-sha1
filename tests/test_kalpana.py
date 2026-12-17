@@ -149,3 +149,57 @@ def test_relief_is_stronger_in_parks(habitat):
     assert max(deviations[2]) == 0
     assert 0 < max(deviations[48]) <= .2*p.terrainAmplitude
     assert max(deviations[120]) > .4
+
+
+def test_glass_walls(habitat):
+    parts, data, p = habitat
+    assert {m["id"] for m in data["modules"] if m["material"] == "MAT_GLASS"} == {
+        "INT_CAP_WALL_A", "INT_CAP_WALL_B"}
+    for tag in "AB":
+        assert parts["INT_CAP_DOME_"+tag].material == "MAT_HULL"
+        # The flat end cuts must stay opaque even when slots are shared.
+        wall = parts["INT_CAP_WALL_"+tag]
+        assert all(any(abs(wall.vertices[i][2]) > p.length/2 for i in face)
+                   for face in wall.faces)
+    glass = next(m for m in data["materials"] if m["id"] == "MAT_GLASS")
+    assert glass["color"] == [.68, .80, .88]
+    assert glass["overrides"]["alpha"] == glass["overrides"]["color"][3] == .25
+    assert "materials" not in data["generation"]["parameters"]
+    if p.trees:
+        assert data["expected"]["materials"] == 11 <= LIMITS["materials"]
+
+
+@pytest.mark.parametrize("options, alpha", [
+    ({"alpha": 0}, 0), ({"alpha": 1, "lit": False}, 1),
+    ({"color": [.1, .2, .3, .4], "shader": "lit"}, .4),
+    ({"color": [.1, .2, .3, 1], "alpha": .6, "lit": True}, .6),
+])
+def test_glass_overrides(options, alpha):
+    p = replace(example("kalpana"), materials={"MAT_GLASS": options})
+    data = metadata(colony(p), p)
+    glass = next(m for m in data["materials"] if m["id"] == "MAT_GLASS")
+    assert data["generation"]["parameters"]["materials"] == {"MAT_GLASS": options}
+    assert glass["overrides"]["alpha"] == glass["overrides"]["color"][3] == alpha
+    if "color" in options:
+        assert glass["color"] == options["color"][:3]
+    for key in ("shader", "lit"):
+        if key in options:
+            assert glass["overrides"][key] == options[key]
+
+
+@pytest.mark.parametrize("alpha", [-.01, 1.01, True, None, "0.5", float("nan")])
+def test_invalid_glass_alpha(alpha):
+    with pytest.raises(ValueError, match="MAT_GLASS.alpha"):
+        replace(example("kalpana"), materials={"MAT_GLASS": {"alpha": alpha}})
+
+
+@pytest.mark.parametrize("name", ["default", "terrain"])
+def test_torus_has_no_glass(name):
+    p = example(name)
+    plan = colony(p)
+    assert "MAT_GLASS" not in plan.colors
+    assert not plan.overrides
+    data = metadata(plan, p)
+    assert all(m["id"] != "MAT_GLASS" and "overrides" not in m for m in data["materials"])
+    with pytest.raises(ValueError, match="MAT_GLASS"):
+        replace(p, materials={"MAT_GLASS": {"alpha": .25}})

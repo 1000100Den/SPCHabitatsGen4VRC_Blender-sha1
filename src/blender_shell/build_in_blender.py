@@ -55,11 +55,11 @@ def scene_for(plan):
                     rgba = opts.get("color", (*plan.colors[part.material], 1))
                     material.diffuse_color = rgba
                     material.use_backface_culling = not opts.get("doubleSided", False)
-                    if "shader" in opts or rgba[3] < 1:
+                    if "shader" in opts or "lit" in opts or rgba[3] < 1:
                         material.use_nodes = True
                         bsdf = material.node_tree.nodes.get("Principled BSDF")
                         bsdf.inputs["Alpha"].default_value = rgba[3]
-                        if opts.get("shader", "unlit") == "unlit":
+                        if opts.get("shader", "lit" if opts.get("lit") else "unlit") == "unlit":
                             bsdf.inputs["Base Color"].default_value = (0, 0, 0, 1)
                             bsdf.inputs["Specular IOR Level"].default_value = 0
                             bsdf.inputs["Emission Color"].default_value = rgba

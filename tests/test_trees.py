@@ -23,10 +23,11 @@ def metadata(plan, p):
 
 
 # Captured before editing the examples on main (4210ef2), CPython/Linux.
+# Kalpana updated from 44a9d03 for glass walls and opaque end cuts.
 @pytest.mark.parametrize("name,digest", [
     ("default", "10d31b07963a9263d8eb607ac902eba1e57b94daea0df9aab3c18c6e8fc48782"),
     ("terrain", "f3b0b8d3b1832609f7e9a8e775cce50d9bde6fcd33e9d8d82eea345409e9702e"),
-    ("kalpana", "197bdc007763455add3e0770dcb3d802d042b88dcb5b97dc21137bca071ce4c8"),
+    ("kalpana", "056e14f555c023bca0fe44c51379cd4c95772d9f29710965960450294c51e36f"),
 ])
 def test_disabled(name, digest):
     p = replace(example(name), trees=False)
@@ -136,7 +137,10 @@ def test_tree_overrides(name):
     p = replace(example(name), materials=opts)
     data = metadata(colony(p), p)
     assert "trees" not in data["generation"]["parameters"]
-    assert {m["id"]: m["overrides"] for m in data["materials"] if "overrides" in m} == opts
+    expected = opts.copy()
+    if name == "kalpana":
+        expected["MAT_GLASS"] = {"color": [.68, .80, .88, .25], "alpha": .25}
+    assert {m["id"]: m["overrides"] for m in data["materials"] if "overrides" in m} == expected
     assert data["expected"]["materials"] <= 12
 
 

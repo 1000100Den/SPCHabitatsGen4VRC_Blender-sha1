@@ -25,9 +25,10 @@ def metadata(plan, p):
 
 # Captured on e0f46fa with the original example files, CPython/Linux.
 # Kalpana refreshed after verifying only MOD_AXIS_DOCK geometry changed from 04be58e.
+# Kalpana updated from 44a9d03 for glass walls and opaque end cuts.
 @pytest.mark.parametrize("name,digest", [
     ("default", "75ff06dbce73c6037559f30c73869dd07b304c5eaa8172724c80ed9d65b8d0c8"),
-    ("kalpana", "3c4ee46bd1a46439402df661f67389031cb65be8df3a1dea558804d8743322eb"),
+    ("kalpana", "038eeb1320c0021982c23a3ebed1e902625e3de85f139edc23cc916775836ebb"),
     ("terrain", "db0373c00636bce3f9834314a44f08c8525db6ffc126bc7afb9ff18d041de75a"),
 ])
 def test_landscape_compatibility(name, digest):

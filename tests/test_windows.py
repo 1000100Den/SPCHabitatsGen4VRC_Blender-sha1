@@ -15,10 +15,11 @@ def metadata(plan, p):
 
 
 # Geometry and complete sidecar captured on c87fd55, original examples, CPython/Linux.
+# Kalpana updated from 44a9d03 for glass walls and opaque end cuts.
 @pytest.mark.parametrize("name,digest", [
     ("default", "435b30e769e204a79cfb20a4a40c5c22383c541baf7b63a6dd9d92fcdb57f475"),
     ("terrain", "1fcef4700811ee8438fcabd32a99a9a2f1c63bb51e3f9cdee2398828a059b199"),
-    ("kalpana", "6aa7e0361485c05ae0fe746435f95f689039a05c9fa1b9f514b713533d70b192"),
+    ("kalpana", "fe6960bccf1652672a16f19aa8ca50b77b1bf3c7fac69a3e1c08789fac729d5c"),
 ])
 def test_windows(name, digest):
     path = Path(__file__).parent / "fixtures/legacy" / f"params-{name}.json"
