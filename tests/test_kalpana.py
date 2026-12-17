@@ -115,7 +115,14 @@ def test_ends_and_axis(habitat):
         assert wall["type"] == "box"
         assert sign*wall["center"][2]-wall["size"][2]/2 == 162.5
         assert parts["INT_CAP_WALL_"+tag].faces
-        assert (0, 250, sign*227.5) in parts["INT_CAP_DOME_"+tag].vertices
+        pole = (0, 250, sign*227.5)
+        assert pole in parts["INT_CAP_DOME_"+tag].vertices
+        dock = parts["MOD_AXIS_DOCK"]
+        assert pole in dock.vertices
+        assert max(sign*z for _, _, z in dock.vertices) == 227.5
+        # A full-width sleeve must bridge the gap, not just a single tip.
+        for z in (165.5, 227.5):
+            assert (7, 250, sign*z) in dock.vertices
     for key in ("MOD_AXIS_LIGHT", "MOD_AXIS_DOCK"):
         assert parts[key].faces
         assert max(hypot(x, y-250) for x, y, z in parts[key].vertices) <= 12.001
