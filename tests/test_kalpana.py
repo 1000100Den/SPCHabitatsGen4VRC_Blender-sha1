@@ -151,12 +151,12 @@ def test_relief_is_stronger_in_parks(habitat):
     assert max(deviations[120]) > .4
 
 
-def test_glass_walls(habitat):
+def test_glass_domes(habitat):
     parts, data, p = habitat
     assert {m["id"] for m in data["modules"] if m["material"] == "MAT_GLASS"} == {
-        "INT_CAP_WALL_A", "INT_CAP_WALL_B"}
+        "INT_CAP_DOME_A", "INT_CAP_DOME_B"}
     for tag in "AB":
-        assert parts["INT_CAP_DOME_"+tag].material == "MAT_HULL"
+        assert parts["INT_CAP_WALL_"+tag].material == "MAT_HULL"
         # The flat end cuts must stay opaque even when slots are shared.
         wall = parts["INT_CAP_WALL_"+tag]
         assert all(any(abs(wall.vertices[i][2]) > p.length/2 for i in face)

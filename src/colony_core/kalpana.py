@@ -100,7 +100,7 @@ def shell(plan, hull):
         profile = [(sign*(END+65*sin(i*pi/32)), (RADIUS+1)*cos(i*pi/32))
                    for i in range(16)] + [(sign*(END+65), 0)]
         for kind, samples in (("WALL", profile[:6]), ("DOME", profile[5:])):
-            material = "MAT_GLASS" if kind == "WALL" else "MAT_HULL"
+            material = "MAT_GLASS" if kind == "DOME" else "MAT_HULL"
             cap = Part(f"INT_CAP_{kind}_{tag}", ORIGIN, material)
             # Interior winding, including the single pole.
             revolve(cap, samples[::-1] if sign > 0 else samples, point, 360)
