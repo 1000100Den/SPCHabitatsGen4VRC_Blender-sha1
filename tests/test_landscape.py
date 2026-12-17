@@ -97,3 +97,26 @@ def test_torus_banks(name):
             assert .58*p.tube <= abs(z) <= p.tube
             banks.add(abs(z))
     assert len(banks) > 12
+
+
+@pytest.mark.parametrize("width", [20, 45])
+def test_flat_banks_meet_at_sector_edges(width):
+    from math import radians
+    from colony_core.landscape import plant_deck
+    from colony_core.model import Part, deck_point, strip
+
+    p = Params(400, 0, 0, 4, 12, landscape=True, sectorWidthDegrees=width)
+    radius = p.outerRadius - p.tube
+    centers = set()
+    for i in range(360//width):
+        deck = Part("MOD_DECK_TEST", (0, radius, 0))
+        center = deck_point(radius, radians(i*width))
+        edge = deck_point(radius, radians((i+.5)*width))
+        strip(deck, center, edge, p.tube)
+        plant_deck(deck, p, radius)
+        # Water on +Z meets the common profile at every edge, including the wrap.
+        water = [(x, y, z/p.tube) for (x, y, z), tint in zip(deck.vertices, deck.tints)
+                 if tint == (.18, .76, 1) and z > 0]
+        assert sorted(z for x, y, z in water if (x, y) == edge) == pytest.approx([.70, .84])
+        centers.add(tuple(z for x, y, z in water if (x, y) == center))
+    assert len(centers) == 360//width

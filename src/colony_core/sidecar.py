@@ -71,7 +71,9 @@ def build(plan, params, version, kwargs, digest):
     if params and not (params.terrain and params.terrainSmooth):
         del parameters["terrainSmooth"]
     if params and params.shape == "torus":
-        for key in ("shape", "radius", "length", "sectorWidthDegrees"):
+        if params.sectorWidthDegrees == Params.sectorWidthDegrees:
+            del parameters["sectorWidthDegrees"]
+        for key in ("shape", "radius", "length"):
             del parameters[key]
     if params and params.buildingSlots == 1:
         del parameters["buildingSlots"]

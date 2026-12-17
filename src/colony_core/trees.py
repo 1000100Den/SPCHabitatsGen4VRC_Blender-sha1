@@ -3,13 +3,12 @@ from math import atan2, cos, dist, hypot, pi, radians, sin
 from random import Random
 
 from .landscape import DECK_BANDS
-from .model import (FLAT, OPENING_HALF_WIDTH, SECTOR_ANGLE, TREE_COLORS,
-                    WALK_SECTORS, Part, offset, revolve)
+from .model import OPENING_HALF_WIDTH, TREE_COLORS, Part, offset, revolve
 
 PER_SECTOR = 57
 SPACING = 4.5
 MAX_GRADE = .35
-SEAM = radians(13.5)
+SEAM_MARGIN = radians(1.5)
 
 
 def sample(face, rng, radius):
@@ -30,7 +29,7 @@ def sample(face, rng, radius):
 
 def plots(plan, p, radius):
     """Group surface triangles and conservative lake bounds by angular sector."""
-    ground = [[] for _ in range(WALK_SECTORS)]
+    ground = [[] for _ in range(p.sector_count)]
     water = [[] for _ in ground]
     for part in plan.parts:
         deck = part.name.startswith("MOD_DECK_")
@@ -42,11 +41,11 @@ def plots(plan, p, radius):
             angles = [atan2(x, radius-y) for x, y, _ in points]
             # Unwrap across pi before assigning the face to a sector.
             mid = atan2(sum(map(sin, angles)), sum(map(cos, angles)))
-            sector = round(mid/SECTOR_ANGLE)
-            key = sector % WALK_SECTORS
+            sector = round(mid/p.sector_angle)
+            key = sector % p.sector_count
             wet = deck and p.landscape and DECK_BANDS[index % len(DECK_BANDS)] == "water"
             if part.material == "MAT_WATER" or wet:
-                arc = [(a-sector*SECTOR_ANGLE+pi) % (2*pi)-pi for a in angles]
+                arc = [(a-sector*p.sector_angle+pi) % (2*pi)-pi for a in angles]
                 zs = [z for _, _, z in points]
                 water[key].append((min(arc), max(arc), min(zs), max(zs)))
                 continue
@@ -71,6 +70,8 @@ def clear(point, angle, height, margin, buildings):
 
 
 def locations(p, radius, sector, faces, lakes, buildings):
+    if not faces or p.sector_angle/2 <= SEAM_MARGIN:
+        return
     rng = Random(f"trees:{p.shape}:{p.seed}:{sector}")
     accepted = []
     kalpana = p.shape == "kalpana"
@@ -80,7 +81,7 @@ def locations(p, radius, sector, faces, lakes, buildings):
     # an initial pass, falling back to parks even if every lot is occupied.
     streets = [f for f in faces if abs(sum(v[2] for v in f)) < 3*city
                and (not p.terrain or all(
-                   abs((atan2(x, radius-y)-sector*SECTOR_ANGLE+pi) % (2*pi)-pi) <= FLAT+1e-9
+                   abs((atan2(x, radius-y)-sector*p.sector_angle+pi) % (2*pi)-pi) <= p.flat+1e-9
                    for x, y, _ in f))]
     for attempt in range(PER_SECTOR*100):
         prefer_lot = bool(streets) and len(accepted) < 8 and attempt < 300
@@ -89,7 +90,7 @@ def locations(p, radius, sector, faces, lakes, buildings):
             continue
         point, angle = hit
         x, y, z = point
-        local = (angle-sector*SECTOR_ANGLE+pi) % (2*pi)-pi
+        local = (angle-sector*p.sector_angle+pi) % (2*pi)-pi
         pine = rng.random() < .45
         height = rng.uniform(5, 8) if pine else rng.uniform(4, 6)
         crown = rng.uniform(.85, 1.4) if pine else rng.uniform(1.2, 1.9)
@@ -98,11 +99,11 @@ def locations(p, radius, sector, faces, lakes, buildings):
         # Leave room under the faceted tube even on raised outer banks.
         if not kalpana and hypot(radius-hypot(x, radius-y)+height, abs(z)+crown) > .99*p.tube:
             continue
-        if abs(local)+arc > SEAM:
+        if abs(local)+arc > p.sector_angle/2 - SEAM_MARGIN:
             continue
         park = low+margin <= abs(z) <= high-margin
         lot = (OPENING_HALF_WIDTH+margin <= abs(z) <= city-margin
-               and (not p.terrain or abs(local)+arc <= FLAT))
+               and (not p.terrain or abs(local)+arc <= p.flat))
         if not lot and (prefer_lot or not park):
             continue
         if any(a-arc <= local <= b+arc and c-margin <= z <= d+margin
@@ -163,11 +164,11 @@ def plant(plan, p):
     origin = (0, radius, 0)
     trunk = Part("MOD_TREE_TRUNK", origin, "MAT_TRUNK")
     leaves = Part("MOD_TREE_LEAF", origin, "MAT_LEAF")
-    buildings = [[] for _ in range(WALK_SECTORS)]
+    buildings = [[] for _ in range(p.sector_count)]
     for box in plan.boxes:
         if box["id"].startswith("COL_BLOCK_"):
             x, y, _ = box["center"]
-            buildings[round(atan2(x, radius-y)/SECTOR_ANGLE) % WALK_SECTORS].append(box)
+            buildings[round(atan2(x, radius-y)/p.sector_angle) % p.sector_count].append(box)
     for sector, (faces, lakes) in enumerate(plots(plan, p, radius)):
         for i, args in enumerate(locations(p, radius, sector, faces, lakes, buildings[sector])):
             tree(plan, trunk, leaves, f"COL_TREE_{sector:02}_{i:03}", *args)
