@@ -26,7 +26,11 @@ def surface(z, flat):
     return "PARK"
 
 
-def section(p, sector):
+# Bisect the outer park strips without changing city lots or the lake RNG.
+DENSE_GRID = tuple(sorted((*GRID, -144, -96, 96, 144)))
+
+
+def section(p, sector, grid=GRID):
     """Sample a full sector. Integer degree keys close the final seam exactly."""
     phase = Random(f"relief:{p.seed}:{sector}").uniform(0, 2*pi)
     for degree in range(-15, 16):
@@ -34,7 +38,7 @@ def section(p, sector):
         u = max(0, (abs(degree)-5)/10)
         base = p.terrainMaxHeight*u*u*(3-2*u)
         points = []
-        for z in GRID:
+        for z in grid:
             amplitude = min(p.terrainAmplitude, 3) * (.2 if abs(z) <= CITY else 1)
             wave = sin(phase + degree*.6 + z*(1+2*p.terrainRoughness)/32)
             delta = amplitude*16*u*u*(1-u)**2*wave if abs(z) > OPENING_HALF_WIDTH else 0
@@ -117,13 +121,14 @@ def generate(p):
     rims = Part("INT_CAP_RIM", ORIGIN, "MAT_HULL")
     plan.parts.append(rims)
     shared = {key: {} if p.terrainSmooth else None for key in surfaces}
+    grid = DENSE_GRID if p.terrainDense else GRID
     rng = Random(p.seed)
     for i in range(WALK_SECTORS):
         pivot = (*deck_point(RADIUS, i*SECTOR_ANGLE), 0)
         floor = Part(f"COL_FLOOR_{i:02}", pivot)
         plan.parts.extend([Part(f"ZONE_{i:02}", pivot), floor])
         lakes = {side: lake_cells(p.seed, i, side) for side in (-1, 1)} if p.landscape else {}
-        columns = list(section(p, i))
+        columns = list(section(p, i, grid))
         for (_, left), (degree, right) in zip(columns, columns[1:]):
             # Close the variable-height end cuts against the circular shell.
             angle = radians((i*30 + degree) % 360)
@@ -133,11 +138,11 @@ def generate(p):
                         (*deck_point(RADIUS, angle, -1), end),
                         (*deck_point(RADIUS, angle-radians(1), -1), end))
                 rims.quad(*(edge if end > 0 else reversed(edge)))
-            for k, (a, b) in enumerate(zip(GRID, GRID[1:])):
+            for k, (a, b) in enumerate(zip(grid, grid[1:])):
                 key = surface((a+b)/2, -5 < degree <= 5)
                 if lakes and key in ("PARK", "WATER"):
                     side = 1 if a >= 0 else -1
-                    cell_id = degree, min(abs(a), abs(b))
+                    cell_id = degree, 88 + 16*((min(abs(a), abs(b))-88)//16)
                     key = "WATER" if cell_id in lakes[side] else "PARK"
                 cell = left[k], left[k+1], right[k+1], right[k]
                 slope_cell(floor, cell, triangles=True)

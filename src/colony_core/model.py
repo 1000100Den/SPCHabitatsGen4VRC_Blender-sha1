@@ -69,6 +69,8 @@ class Params:
     sectorWidthDegrees: float = 30
     landscape: bool = False
     buildingWindows: bool = False
+    terrainDense: bool = False
+    buildingRows: int = 1
 
     def __post_init__(self):
         if self.shape not in ("torus", "kalpana"):
@@ -85,13 +87,18 @@ class Params:
             if key == "materials":
                 validate_materials(value)
                 continue
-            if key in ("structures", "terrain", "terrainSmooth", "landscape", "buildingWindows"):
+            if key in ("structures", "terrain", "terrainSmooth", "landscape", "buildingWindows", "terrainDense"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
             if type(value) not in (float, int) or not isfinite(value):
                 raise ValueError(key)
-        if type(self.buildingSlots) is not int or not 1 <= self.buildingSlots <= 3:
+        if type(self.buildingRows) is not int or self.buildingRows not in (1, 4):
+            raise ValueError("buildingRows")
+        if self.buildingRows == 4 and (self.shape != "torus" or not self.terrain):
+            raise ValueError("four rows require torus terrain")
+        max_slots = 7 if self.shape == "kalpana" else 6 if self.terrain else 3
+        if type(self.buildingSlots) is not int or not 1 <= self.buildingSlots <= max_slots:
             raise ValueError("buildingSlots")
         if not 0 <= self.buildingDetail <= 1:
             raise ValueError("buildingDetail")
@@ -266,8 +273,9 @@ def relief_grid(p, sector, side):
     rng = Random(f"terrain:{p.seed}:{sector}:{side}")
     phases = [rng.uniform(0, 2*pi) for _ in range(4)]
     freq = 1 + 3*p.terrainRoughness
-    dz = (p.tube-OPENING_HALF_WIDTH)/AXIAL_STEPS
-    axis = [OPENING_HALF_WIDTH+k*dz for k in range(AXIAL_STEPS)] + [p.tube]
+    steps = AXIAL_STEPS + int(p.terrainDense)
+    dz = (p.tube-OPENING_HALF_WIDTH)/steps
+    axis = [OPENING_HALF_WIDTH+k*dz for k in range(steps)] + [p.tube]
     axis = [-z for z in reversed(axis)] + axis
     peak = p.terrainMaxHeight
     base, noise = [], []
@@ -335,7 +343,7 @@ def relief_slope(p, sector, side, end, slope, terrain, shared):
                 # Fix the diagonal before FBX export, including for nonplanar cells.
                 cell = (a[k], a[k+1], b[k+1], b[k])
                 slope_cell(slope, cell, triangles=True)
-                slope_cell(terrain, cell, shared, lane=k == AXIAL_STEPS, triangles=True)
+                slope_cell(terrain, cell, shared, lane=k == len(axis)//2-1, triangles=True)
         previous = points
 
 
@@ -446,19 +454,28 @@ def colony(p):
                                        size=(2*half, t/2, t*.08), rotation=rotation))
             slots = p.buildingSlots
             pitch = radius*step / slots
-            for slot in range(slots):
+            for lot in range(slots*p.buildingRows):
+                row, slot = divmod(lot, slots)
                 if rng.random() >= p.density:
                     continue
                 height = rng.uniform(p.minHeight, p.maxHeight)
                 # Keep the outer roof corners within the facet even at max height.
                 x = (slot - (slots-1)/2) * pitch
-                center = offset(floor, angle, x, height/2, rng.choice((-1,1)) * t*.45)
-                size = (pitch*(.55 if slots == 1 else .7), height, t*.25)
+                if p.buildingRows == 1:
+                    z, depth = rng.choice((-1, 1))*t*.45, t*.25
+                else:
+                    # Two rows per bank, inside the street (|z| < .58t).
+                    z, depth = (-.45, -.2, .2, .45)[row]*t, .2*t
+                center = offset(floor, angle, x, height/2, z)
+                width = .55 if slots == 1 else .7 if slots <= 3 else .6
+                size = (pitch*width, height, depth)
                 if p.terrain and not street_block(angle, radius, size, x):
                     continue
                 identifier = f"COL_BLOCK_{tag}_{j:02}"
                 if slots > 1:
                     identifier += f"_{slot}"
+                if p.buildingRows > 1:
+                    identifier += f"_{row:02}"
                 building(blocks, center, size, angle, p, identifier, windows)
                 plan.boxes.append(dict(id=identifier, type="box",
                                        center=center, size=size, rotation=rotation))

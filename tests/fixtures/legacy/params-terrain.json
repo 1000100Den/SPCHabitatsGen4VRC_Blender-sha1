@@ -1,0 +1,18 @@
+{
+  "outerRadius": 400,
+  "seed": 0,
+  "landscape": true,
+  "buildingWindows": true,
+  "density": 0.6,
+  "buildingSlots": 3,
+  "buildingDetail": 1,
+  "minHeight": 4,
+  "maxHeight": 12,
+  "terrain": true,
+  "terrainSmooth": true,
+  "terrainMaxHeight": 8,
+  "terrainAmplitude": 2,
+  "terrainRoughness": 0.5,
+  "barrierHeight": 4,
+  "barrierDensity": 1
+}

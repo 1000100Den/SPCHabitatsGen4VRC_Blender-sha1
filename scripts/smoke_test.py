@@ -98,7 +98,8 @@ def check_terrain(directory, params):
     walls = [(p, n) for p, n in smooth if p in wall_points]
     flat = [(p, n) for p, n in flat if p not in wall_points]
     smooth = [(p, n) for p, n in smooth if p not in wall_points]
-    count = 2*SLOPE_STEPS*(2*AXIAL_STEPS+1)*6
+    steps = AXIAL_STEPS + int(params.terrainDense)
+    count = 2*SLOPE_STEPS*(2*steps+1)*6
     assert len(flat) == WALK_SECTORS*count
     for i in range(0, len(flat), 3):
         assert len({n for p, n in flat[i:i+3]}) == 1
@@ -126,7 +127,7 @@ def check_terrain(directory, params):
     first = groups(smooth[:count])
     last = groups(smooth[-count:])
     seam = first.keys() & last.keys()
-    assert len(seam) == 2*AXIAL_STEPS+2
+    assert len(seam) == 2*steps+2
     for point in seam:
         # At the passage lips both split normals must match across the seam.
         assert first[point] == last[point]
