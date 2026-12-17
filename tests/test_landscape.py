@@ -12,8 +12,9 @@ from colony_core.model import Params, colony
 from colony_core.sidecar import LIMITS, build, export_options
 
 
-def example(name):
-    path = Path(__file__).parents[1] / "examples" / f"params-{name}.json"
+def example(name, *, legacy=False):
+    base = Path(__file__).parents[1]
+    path = base / ("tests/fixtures/legacy" if legacy else "examples") / f"params-{name}.json"
     return Params(**json.loads(path.read_text()))
 
 
@@ -29,7 +30,7 @@ def metadata(plan, p):
     ("terrain", "db0373c00636bce3f9834314a44f08c8525db6ffc126bc7afb9ff18d041de75a"),
 ])
 def test_landscape_compatibility(name, digest):
-    p = replace(example(name), buildingWindows=False)
+    p = replace(example(name, legacy=True), buildingWindows=False)
     assert p.landscape
     with pytest.raises(ValueError):
         replace(p, landscape=1)

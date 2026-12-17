@@ -1,0 +1,9 @@
+{
+  "outerRadius": 400,
+  "seed": 0,
+  "landscape": true,
+  "buildingWindows": true,
+  "density": 0.6,
+  "minHeight": 4,
+  "maxHeight": 12
+}

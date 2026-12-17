@@ -9,8 +9,9 @@ from colony_core.model import Params, colony
 from colony_core.sidecar import LIMITS, build, export_options
 
 
-def example(name):
-    path = Path(__file__).parents[1] / "examples" / f"params-{name}.json"
+def example(name, *, legacy=False):
+    base = Path(__file__).parents[1]
+    path = base / ("tests/fixtures/legacy" if legacy else "examples") / f"params-{name}.json"
     return Params(**json.loads(path.read_text()))
 
 
@@ -18,15 +19,15 @@ def metadata(plan, p):
     return build(plan, p, "4.3.2", export_options("colony.fbx"), "0"*64)
 
 
-@pytest.fixture(scope="module")
-def habitat():
-    p = example("kalpana")
+@pytest.fixture(scope="module", params=[True, False], ids=["legacy", "current"])
+def habitat(request):
+    p = example("kalpana", legacy=request.param)
     plan = colony(p)
-    return {part.name: part for part in plan.parts}, metadata(plan, p)
+    return {part.name: part for part in plan.parts}, metadata(plan, p), p
 
 
 def test_legacy_default():
-    default = example("default")
+    default = example("default", legacy=True)
     explicit = replace(default, shape="torus")
     plan = colony(default)
     assert plan == colony(explicit)
@@ -39,15 +40,18 @@ def test_legacy_default():
 
 
 def test_budget_and_sidecar(habitat):
-    parts, data = habitat
+    parts, data, p = habitat
     params = data["generation"]["parameters"]
     assert "landscape" not in params
-    assert Params(**params, landscape=True, buildingWindows=True) == example("kalpana")
+    assert Params(**params, landscape=True, buildingWindows=True, terrainDense=p.terrainDense) == p
     assert (params["shape"], params["radius"], params["length"],
             params["sectorWidthDegrees"]) == ("kalpana", 250, 325, 30)
     assert data["schemaVersion"] == "0.2.0"
     assert data["bounds"] == {"min": [-251, -1, -227.5], "max": [251, 501, 227.5]}
-    assert 45000 <= data["expected"]["triangles"] <= 60000
+    if p.terrainDense:
+        assert 90000 <= data["expected"]["triangles"] <= 100000
+    else:
+        assert 45000 <= data["expected"]["triangles"] <= 60000
     for key, limit in LIMITS.items():
         assert data["expected"][key] <= limit
     # The origin is the midpoint of the edge spanning the central passage.
@@ -62,7 +66,7 @@ def test_budget_and_sidecar(habitat):
 
 
 def test_lots_and_zones(habitat):
-    parts, data = habitat
+    parts, data, _ = habitat
     for name, low, high in (("MOD_GROUND_CITY", 2, 80), ("MOD_GROUND_PARK", 88, 152),
                             ("MOD_WATER_LAKE", 88, 152)):
         values = [abs(z) for _, _, z in parts[name].vertices]
@@ -81,7 +85,7 @@ def test_lots_and_zones(habitat):
 
 
 def test_envelope_and_collision(habitat):
-    parts, data = habitat
+    parts, data, _ = habitat
     visible = {v for name, part in parts.items()
                if name.startswith(("MOD_GROUND_", "MOD_WATER_")) for v in part.vertices}
     assert parts["MOD_GROUND_PARK"].smooth_angle > 0
@@ -109,7 +113,7 @@ def test_envelope_and_collision(habitat):
 
 
 def test_ends_and_axis(habitat):
-    parts, data = habitat
+    parts, data, _ = habitat
     for tag, sign in (("A", -1), ("B", 1)):
         wall = next(c for c in data["colliders"] if c["id"] == "COL_CAP_"+tag)
         assert wall["type"] == "box"
@@ -129,13 +133,13 @@ def test_ends_and_axis(habitat):
 
 
 def test_relief_is_stronger_in_parks(habitat):
-    parts, _ = habitat
-    flat = colony(replace(example("kalpana"), terrainAmplitude=0, terrainSmooth=False))
+    parts, _, p = habitat
+    flat = colony(replace(p, terrainAmplitude=0, terrainSmooth=False))
     deviations = {}
     for part in flat.parts:
         if part.name.startswith("COL_FLOOR_"):
             for (x, y, z), (a, b, _) in zip(parts[part.name].vertices, part.vertices):
                 deviations.setdefault(abs(z), []).append(hypot(x-a, y-b))
     assert max(deviations[2]) == 0
-    assert 0 < max(deviations[48]) <= .4
+    assert 0 < max(deviations[48]) <= .2*p.terrainAmplitude
     assert max(deviations[120]) > .4

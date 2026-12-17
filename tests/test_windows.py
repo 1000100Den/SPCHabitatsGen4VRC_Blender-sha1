@@ -20,7 +20,7 @@ def metadata(plan, p):
     ("kalpana", "6aa7e0361485c05ae0fe746435f95f689039a05c9fa1b9f514b713533d70b192"),
 ])
 def test_windows(name, digest):
-    path = Path(__file__).parents[1] / "examples" / f"params-{name}.json"
+    path = Path(__file__).parent / "fixtures/legacy" / f"params-{name}.json"
     options = json.loads(path.read_text())
     p = Params(**options)
     assert options.pop("buildingWindows") is True

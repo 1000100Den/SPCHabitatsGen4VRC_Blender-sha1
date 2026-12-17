@@ -198,7 +198,7 @@ def test_legacy_terrain_output():
     def digest(value):
         return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
-    options = json.loads((Path(__file__).parents[1] / "examples/params-terrain.json").read_text())
+    options = json.loads((Path(__file__).parent / "fixtures/legacy/params-terrain.json").read_text())
     assert options.pop("buildingWindows") is True
     assert options.pop("landscape") is True
     assert options.pop("terrainSmooth") is True

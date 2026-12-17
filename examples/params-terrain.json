@@ -3,16 +3,18 @@
   "seed": 0,
   "landscape": true,
   "buildingWindows": true,
-  "density": 0.6,
-  "buildingSlots": 3,
+  "density": 0.93,
+  "buildingSlots": 6,
   "buildingDetail": 1,
   "minHeight": 4,
   "maxHeight": 12,
   "terrain": true,
   "terrainSmooth": true,
   "terrainMaxHeight": 8,
-  "terrainAmplitude": 2,
-  "terrainRoughness": 0.5,
+  "terrainAmplitude": 4,
+  "terrainRoughness": 0.4,
   "barrierHeight": 4,
-  "barrierDensity": 1
+  "barrierDensity": 1,
+  "terrainDense": true,
+  "buildingRows": 4
 }
