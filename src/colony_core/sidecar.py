@@ -7,7 +7,7 @@ from .model import Params
 
 ROOT = "COLONY_ROOT"
 SCHEMA = Path(__file__).resolve().parents[2] / "schema/colony.schema.json"
-LIMITS = dict(triangles=150000, renderers=64, slots=16, materials=8,
+LIMITS = dict(triangles=150000, renderers=64, slots=16, materials=12,
               colliderTriangles=20000, largestProxy=2000)
 
 

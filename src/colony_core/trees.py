@@ -137,14 +137,14 @@ def tree(plan, trunk, leaves, name, point, angle, height, crown, pine, phase):
 
 
 def share_colors(plan, priority):
-    """Share unmodified solid colors through AO tints within the eight-material cap."""
+    """Share unmodified solid colors through AO tints within the twelve-material cap."""
     used = {a.material for a in plan.parts if a.material}
-    excess = len(used)+len(TREE_COLORS)-8
+    excess = len(used)+len(TREE_COLORS)-12
     if excess <= 0:
         return
     names = [m for m in priority if m in used and m not in plan.overrides][:excess+1]
     if len(names) <= excess:
-        raise ValueError("Too many independent material overrides for trees (8 materials max)")
+        raise ValueError("Too many independent material overrides for trees (12 materials max)")
     parts = [a for a in plan.parts if a.material in names]
     base = names[0]
     rgb = tuple(map(max, zip(*(plan.colors[a.material] for a in parts))))

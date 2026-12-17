@@ -136,7 +136,7 @@ def test_tree_overrides(name):
     data = metadata(colony(p), p)
     assert "trees" not in data["generation"]["parameters"]
     assert {m["id"]: m["overrides"] for m in data["materials"] if "overrides" in m} == opts
-    assert data["expected"]["materials"] <= 8
+    assert data["expected"]["materials"] <= 12
 
 
 def test_tree_seed_on_unchanged_flat_deck():
