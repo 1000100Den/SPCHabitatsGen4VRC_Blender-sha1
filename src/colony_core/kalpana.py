@@ -87,8 +87,11 @@ def shell(plan):
             # Interior winding, including the single pole.
             revolve(cap, samples[::-1] if sign > 0 else samples, point, 360)
             plan.parts.append(cap)
+        # Continue the 7 m neck through the flange to the dome pole.
+        pole = abs(profile[-1][0])
         collar = [(END-14, 3), (END-14, 10), (END-10, 10), (END-10, 7),
-                  (END-3, 7), (END-3, 12), (END+3, 12), (END+3, 0)]
+                  (END-3, 7), (END-3, 12), (END+3, 12), (END+3, 7),
+                  (pole, 7), (pole, 0)]
         revolve(docks, [(sign*z, r) for z, r in
                         (collar if sign > 0 else reversed(collar))], point)
 
