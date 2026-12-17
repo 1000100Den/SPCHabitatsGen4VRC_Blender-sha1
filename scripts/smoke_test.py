@@ -25,6 +25,12 @@ def smoke(directory, params):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.fbx(filepath=str(path)) == {"FINISHED"}
     inspect_scene(data, directory / "roundtrip.json")
+    if params and params.trees:
+        for key in ("TRUNK", "LEAF"):
+            obj = bpy.data.objects["MOD_TREE_"+key]
+            assert obj.active_material.name == "MAT_"+key
+            assert len(obj.data.polygons) == 24*sum(
+                c["id"].startswith("COL_TREE_") for c in data["colliders"])
     if params and params.buildingWindows and params.density:
         window, = [o for o in bpy.data.objects if o.name.startswith("MOD_BLOCK_WINDOW_")]
         assert window.active_material.name == "MAT_WINDOW"

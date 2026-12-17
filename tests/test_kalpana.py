@@ -43,13 +43,14 @@ def test_budget_and_sidecar(habitat):
     parts, data, p = habitat
     params = data["generation"]["parameters"]
     assert "landscape" not in params
-    assert Params(**params, landscape=True, buildingWindows=True, terrainDense=p.terrainDense) == p
+    assert Params(**params, landscape=True, buildingWindows=True, terrainDense=p.terrainDense, trees=p.trees) == p
     assert (params["shape"], params["radius"], params["length"],
             params["sectorWidthDegrees"]) == ("kalpana", 250, 325, 30)
     assert data["schemaVersion"] == "0.2.0"
     assert data["bounds"] == {"min": [-251, -1, -227.5], "max": [251, 501, 227.5]}
     if p.terrainDense:
-        assert 90000 <= data["expected"]["triangles"] <= 100000
+        trees = sum(a.triangles for a in parts.values() if a.name.startswith("MOD_TREE_"))
+        assert 90000 <= data["expected"]["triangles"]-trees <= 100000
     else:
         assert 45000 <= data["expected"]["triangles"] <= 60000
     for key, limit in LIMITS.items():

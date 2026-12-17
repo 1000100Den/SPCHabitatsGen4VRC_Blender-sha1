@@ -2,6 +2,7 @@
   "outerRadius": 400,
   "seed": 0,
   "landscape": true,
+  "trees": true,
   "buildingWindows": true,
   "density": 0.93,
   "buildingSlots": 6,

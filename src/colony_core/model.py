@@ -19,11 +19,14 @@ COLORS = {
 }
 
 
+TREE_COLORS = {"MAT_TRUNK": (.32, .15, .065), "MAT_LEAF": (.095, .39, .14)}
+
+
 def validate_materials(materials):
     if not isinstance(materials, dict):
         raise ValueError("materials must be an object")
     for name, opts in materials.items():
-        if name not in COLORS or not isinstance(opts, dict):
+        if (name not in COLORS and name not in TREE_COLORS) or not isinstance(opts, dict):
             raise ValueError(f"materials.{name}")
         if opts.keys() - {"color", "shader", "doubleSided"}:
             raise ValueError(f"Unknown option for {name}")
@@ -71,6 +74,7 @@ class Params:
     buildingWindows: bool = False
     terrainDense: bool = False
     buildingRows: int = 1
+    trees: bool = False
 
     def __post_init__(self):
         if self.shape not in ("torus", "kalpana"):
@@ -87,7 +91,8 @@ class Params:
             if key == "materials":
                 validate_materials(value)
                 continue
-            if key in ("structures", "terrain", "terrainSmooth", "landscape", "buildingWindows", "terrainDense"):
+            if key in ("structures", "terrain", "terrainSmooth", "landscape",
+                       "buildingWindows", "terrainDense", "trees"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
@@ -394,7 +399,16 @@ def add_terrain(plan, p):
 def colony(p):
     if p.shape == "kalpana":
         from .kalpana import generate
-        return generate(p)
+        plan = generate(p)
+    else:
+        plan = torus(p)
+    if p.trees:
+        from .trees import plant
+        plant(plan, p)
+    return plan
+
+
+def torus(p):
     rng = Random(p.seed)
     t = p.tube
     radius = p.outerRadius - t
@@ -581,13 +595,16 @@ def add_structures(plan, p, combine_panels=False):
                   (1.5*t, hub_radius), (2*t, tip), (2*t, 0)], axial, 48)
 
     inner = r
+    if p.trees:
+        spoke = module("SPOKE_RING", center)
     for i in range(6):
         angle = radians(30 + 60*i)
 
         def radial(distance, tangent, z):
             return offset(center, angle, tangent, -distance, z)
 
-        spoke = module(f"SPOKE_{i:02}", radial((hub_radius+inner)/2, 0, 0))
+        if not p.trees:
+            spoke = module(f"SPOKE_{i:02}", radial((hub_radius+inner)/2, 0, 0))
         width = .015*outer
         revolve(spoke, [(hub_radius, 0), (hub_radius, width),
                         (inner, width), (inner, 0)], radial)
