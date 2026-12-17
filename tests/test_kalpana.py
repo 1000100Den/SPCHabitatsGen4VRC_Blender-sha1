@@ -46,7 +46,12 @@ def test_budget_and_sidecar(habitat):
     assert Params(**params, landscape=True, buildingWindows=True, terrainDense=p.terrainDense, trees=p.trees) == p
     assert (params["shape"], params["radius"], params["length"],
             params["sectorWidthDegrees"]) == ("kalpana", 250, 325, 30)
-    assert data["schemaVersion"] == "0.2.0"
+    assert data["schemaVersion"] == "0.3.0"
+    assert data["gravityMode"] == "unity-down"
+    assert data["habitat"] == {
+        "shape": "kalpana", "radius": 250, "length": 325, "sectorWidthDegrees": 30,
+        "gravity": {"mode": "unity-down", "center": [0, 250, 0], "axis": [0, 0, 1]},
+    }
     assert data["bounds"] == {"min": [-251, -1, -227.5], "max": [251, 501, 227.5]}
     if p.terrainDense:
         trees = sum(a.triangles for a in parts.values() if a.name.startswith("MOD_TREE_"))

@@ -7,6 +7,7 @@ import pytest
 
 from colony_core.model import Params, Part, building, colony
 from colony_core.sidecar import LIMITS, build, counts, export_options
+from sidecar_compat import as_v02
 
 
 def metadata(plan, p):
@@ -29,7 +30,7 @@ def test_windows(name, digest):
     legacy = colony(off)
     geometry = [(a.vertices, a.faces) for a in legacy.parts]
     data = metadata(legacy, off)
-    assert sha256(repr((geometry, data)).encode()).hexdigest() == digest
+    assert sha256(repr((geometry, as_v02(data))).encode()).hexdigest() == digest
 
     plan = colony(p)
     current = metadata(plan, p)

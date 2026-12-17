@@ -6,6 +6,7 @@ from jsonschema import Draft7Validator
 from .model import Params
 
 ROOT = "COLONY_ROOT"
+GRAVITY_MODE = "unity-down"
 SCHEMA = Path(__file__).resolve().parents[2] / "schema/colony.schema.json"
 LIMITS = dict(triangles=150000, renderers=64, slots=16, materials=12,
               colliderTriangles=20000, largestProxy=2000)
@@ -33,6 +34,17 @@ def counts(plan):
                 colliderTriangles=sum(proxies), largestProxy=max(proxies, default=0))
 
 
+def habitat(params):
+    """Deck radius and rotation axis in Unity root coordinates (metres)."""
+    radius = params.outerRadius - params.tube if params.shape == "torus" else params.radius
+    result = dict(shape=params.shape, radius=radius,
+                  sectorWidthDegrees=params.sectorWidthDegrees,
+                  gravity=dict(mode=GRAVITY_MODE, center=[0, radius, 0], axis=[0, 0, 1]))
+    if params.shape == "kalpana":
+        result["length"] = params.length
+    return result
+
+
 def build(plan, params, version, kwargs, digest):
     modules, spawns, zones, markers = [], [], [], []
     colliders = list(plan.boxes)
@@ -50,7 +62,7 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
-    # Grid, rows, landscape, windows and trees are input-only switches in boundary v0.2.
+    # Grid, rows, landscape, windows and trees are input-only switches.
     parameters.pop("trees", None)
     parameters.pop("terrainDense", None)
     parameters.pop("buildingRows", None)
@@ -73,10 +85,10 @@ def build(plan, params, version, kwargs, digest):
         for key in ("terrain", "terrainMaxHeight", "barrierHeight", "barrierDensity"):
             del parameters[key]
     if params and not params.structures and not params.terrain:
-        # Preserve the legacy ring-only sidecar byte for byte.
+        # Preserve the legacy ring-only parameters.
         del parameters["structures"]
-    data = dict(schema="space-colony-boundary", schemaVersion="0.2.0",
-                root=ROOT, gravityMode="unity-down", modelFile=kind+".fbx", modelSha256=digest,
+    data = dict(schema="space-colony-boundary", schemaVersion="0.3.0",
+                root=ROOT, gravityMode=GRAVITY_MODE, modelFile=kind+".fbx", modelSha256=digest,
                 generation=dict(generator="SPCHabitatsGen4VRC_Blender", version="0.2.0",
                                 blenderVersion=version, seed=params.seed if params else 0,
                                 parameters=parameters, exporter=kwargs),
@@ -86,6 +98,8 @@ def build(plan, params, version, kwargs, digest):
                            if any(m["material"] == name for m in modules)],
                 textures=[], expected=counts(plan),
                 bounds=bounds(v for part in plan.parts for v in part.vertices))
+    if params:
+        data["habitat"] = habitat(params)
     # v0.2 fixes color to RGB, shader to unlit and doubleSided to false.
     for material in data["materials"]:
         options = plan.overrides.get(material["id"])
@@ -101,7 +115,13 @@ def validate(data):
     if data["modelFile"] == "colony.fbx":
         generation = data["generation"]
         params = generation["parameters"]
-        Params(**{key: params[key] for key in Params.__annotations__ if key in params})
+        inputs = Params(**{key: params[key] for key in Params.__annotations__ if key in params})
+        expected = habitat(inputs)
+        actual = data["habitat"]
+        if any(actual.get(key) != value for key, value in expected.items() if key != "gravity"):
+            raise ValueError("inconsistent habitat")
+        if actual["gravity"]["center"] != expected["gravity"]["center"]:
+            raise ValueError("inconsistent gravity center")
         if generation["seed"] != params["seed"]:
             raise ValueError("inconsistent seed")
     ids = [v["id"] for key in ("modules","colliders","zones","spawns","markers","materials")

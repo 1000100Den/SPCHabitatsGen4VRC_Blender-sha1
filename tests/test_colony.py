@@ -86,7 +86,8 @@ def test_schema():
 def test_golden_geometry():
     plan = golden()
     data = sidecar(plan, None)
-    assert data["schemaVersion"] == "0.2.0"
+    assert data["schemaVersion"] == "0.3.0"
+    assert "habitat" not in data
     assert data["root"] == "COLONY_ROOT"
     cube = next(p for p in plan.parts if p.name == "MOD_CUBE")
     assert [max(axis)-min(axis) for axis in zip(*cube.vertices)] == [1,1,1]
@@ -108,8 +109,12 @@ def test_radial_geometry_and_spawns(outer):
     plan = colony(params)
     parts = {part.name: part for part in plan.parts}
     data = sidecar(plan, params)
-    assert data["schemaVersion"] == "0.2.0"
+    assert data["schemaVersion"] == "0.3.0"
     assert data["gravityMode"] == "unity-down"
+    assert data["habitat"] == {
+        "shape": "torus", "radius": radius, "sectorWidthDegrees": 30,
+        "gravity": {"mode": "unity-down", "center": [0, radius, 0], "axis": [0, 0, 1]},
+    }
     with pytest.raises(ValidationError):
         validate(dict(data, schemaVersion="0.1.0"))
     assert len({tuple(s["position"]) for s in data["spawns"]}) >= 2
@@ -228,7 +233,7 @@ def test_material_overrides():
     p = Params(400, 0, .6, 4, 12, materials={"MAT_SOLAR": options})
     data = sidecar(colony(p), p)
     validate(data)
-    assert data["schemaVersion"] == "0.2.0"
+    assert data["schemaVersion"] == "0.3.0"
     mats = {m["id"]: m for m in data["materials"]}
     assert mats["MAT_SOLAR"]["color"] == options["color"][:3]
     assert mats["MAT_SOLAR"]["overrides"] == options
@@ -268,3 +273,23 @@ def test_legacy_materials(example):
 def test_invalid_materials(materials):
     with pytest.raises(ValueError):
         Params(400, 0, .6, 4, 12, materials=materials)
+
+
+def test_habitat_validation():
+    p = Params(400, 42, 0, 4, 12, structures=False)
+    data = sidecar(colony(p), p)
+    h = data.pop("habitat")
+    with pytest.raises(ValidationError):
+        validate(data)
+    for invalid in (
+        dict(h, shape="unknown"), dict(h, radius=0), dict(h, sectorWidthDegrees=0),
+        dict(h, sectorWidthDegrees=361), dict(h, length=None), dict(h, shape="kalpana"),
+        dict(h, shape="kalpana", length=-1), dict(h, gravity={}),
+        dict(h, gravity=dict(h["gravity"], mode="radial")),
+        dict(h, gravity=dict(h["gravity"], center=[0, 1])),
+        dict(h, gravity=dict(h["gravity"], axis=[0, 0, 0])),
+    ):
+        with pytest.raises(ValidationError):
+            validate(dict(data, habitat=invalid))
+    with pytest.raises(ValueError, match="gravity center"):
+        validate(dict(data, habitat=dict(h, gravity=dict(h["gravity"], center=[0, 400, 0]))))

@@ -9,6 +9,7 @@ import pytest
 
 from colony_core.model import Params, colony
 from colony_core.sidecar import LIMITS, build, export_options
+from sidecar_compat import as_v02
 
 ROOT = Path(__file__).parents[1]
 
@@ -27,7 +28,7 @@ def test_previous_presets(name, digest):
     path = ROOT / "tests/fixtures/legacy" / f"params-{name}.json"
     p = Params(**json.loads(path.read_text()))
     plan = colony(p)
-    assert sha256(repr((plan, metadata(plan, p))).encode()).hexdigest() == digest
+    assert sha256(repr((plan, as_v02(metadata(plan, p)))).encode()).hexdigest() == digest
 
 
 def grade(a, b, c, radius):

@@ -5,6 +5,7 @@ import pytest
 
 from colony_core.model import Params, colony
 from colony_core.sidecar import LIMITS, build, export_options
+from sidecar_compat import as_v02
 
 
 def metadata(plan, params):
@@ -17,7 +18,7 @@ def test_sector_surfaces(outer, structures):
     r = outer-p.tube
     plan = colony(p)
     data = metadata(plan, p)
-    assert data["schemaVersion"] == "0.2.0"
+    assert data["schemaVersion"] == "0.3.0"
     assert data["bounds"]["min"][1] == pytest.approx(-p.tube)
     assert Params(**data["generation"]["parameters"]) == p
     for key, limit in LIMITS.items():
@@ -208,7 +209,7 @@ def test_legacy_terrain_output():
     assert all(not part.smooth_angle for part in plan.parts)
     geometry = [(part.vertices, part.faces) for part in plan.parts]
     assert digest(geometry) == "4c3289f3417c7cd37991ee1276f70fc9fcd9b5795f1efca824e5f16e3421d78c"
-    assert digest(metadata(plan, p)) == "86cd09535eee6dc226f80b31a3c0aaf66ee4e422e694130f6c2f155e1b84c40c"
+    assert digest(as_v02(metadata(plan, p))) == "86cd09535eee6dc226f80b31a3c0aaf66ee4e422e694130f6c2f155e1b84c40c"
 
 
 @pytest.mark.parametrize("amplitude", [0, 2])
