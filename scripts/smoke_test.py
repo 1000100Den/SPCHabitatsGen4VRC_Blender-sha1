@@ -85,7 +85,7 @@ def fbx_geometry(path):
 def check_terrain(directory, params):
     from collections import defaultdict
     from math import dist
-    from colony_core.model import AXIAL_STEPS, OPENING_HALF_WIDTH, SLOPE_STEPS, WALK_SECTORS
+    from colony_core.model import AXIAL_STEPS, OPENING_HALF_WIDTH
 
     def snapshot(enabled):
         data = generate(directory, replace(params, terrainSmooth=enabled))
@@ -105,8 +105,8 @@ def check_terrain(directory, params):
     flat = [(p, n) for p, n in flat if p not in wall_points]
     smooth = [(p, n) for p, n in smooth if p not in wall_points]
     steps = AXIAL_STEPS + int(params.terrainDense)
-    count = 2*SLOPE_STEPS*(2*steps+1)*6
-    assert len(flat) == WALK_SECTORS*count
+    count = 2*params.slope_steps*(2*steps+1)*6
+    assert len(flat) == params.sector_count*count
     for i in range(0, len(flat), 3):
         assert len({n for p, n in flat[i:i+3]}) == 1
 
@@ -139,7 +139,7 @@ def check_terrain(directory, params):
         assert first[point] == last[point]
     assert any(spread(ns) > 1e-4 for p, ns in first.items() if abs(p[1]) == OPENING_HALF_WIDTH)
     walls = groups(walls)
-    assert len(walls) == 16*WALK_SECTORS and all(spread(ns) > 1.4 for ns in walls.values())
+    assert len(walls) == 16*params.sector_count and all(spread(ns) > 1.4 for ns in walls.values())
 
 
 with TemporaryDirectory() as tmp:
@@ -149,6 +149,7 @@ with TemporaryDirectory() as tmp:
     check_terrain(Path(tmp), terrain)
     for case in (default, replace(default, structures=False),
                  terrain, kalpana,
+                 *(replace(p, sectorWidthDegrees=w) for w in (20, 45) for p in (default, kalpana)),
                  Params(900, 1, 1, 4, 12, structures=False, terrain=True),
                  Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):
         smoke(Path(tmp), case)

@@ -7,7 +7,7 @@ DECK_BANDS = ("grass", "water", "grass", "street", "grass", "water", "grass")
 
 
 def lake_cells(seed, sector, side):
-    """Two staggered lobes on the existing 16 m grid, inside the flat ±5°."""
+    """Two staggered lobes on the existing 16 m grid, inside the flat street."""
     rng = Random(f"landscape:kalpana:{seed}:{sector}:{side}")
     center = rng.randint(-2, 2)
     bend = rng.choice((-1, 1))
@@ -16,24 +16,22 @@ def lake_cells(seed, sector, side):
     for row, z in ((-1, start), (1, start+16)):
         mid = center + bend * row
         # Overlap by at least one angular cell so the lake is connected.
-        for degree in range(mid - rng.randint(1, 2) + 1, mid + 3):
-            cells.add((degree, z))
+        for column in range(mid - rng.randint(1, 2) + 1, mid + 3):
+            cells.add((column, z))
     return cells
 
 
 def plant_deck(deck, p, radius):
     """Split tangent quads outside building lots. Keep the original XY planes."""
-    from .model import FLAT, SECTOR_ANGLE, WALK_SECTORS
-
     profiles = {}
-    half_angle = FLAT if p.terrain else SECTOR_ANGLE / 2
+    half_angle = p.flat if p.terrain else p.sector_angle / 2
 
     def banks(point, side):
         x, y, _ = point
         angle = atan2(x, radius-y)
-        sector = round(angle / SECTOR_ANGLE)
-        u = (angle - sector * SECTOR_ANGLE) / half_angle
-        key = sector % WALK_SECTORS, side
+        sector = round(angle / p.sector_angle)
+        u = (angle - sector * p.sector_angle) / half_angle
+        key = sector % p.sector_count, side
         if key not in profiles:
             rng = Random(f"landscape:torus:{p.seed}:{key}")
             profiles[key] = rng.uniform(-.08, .08), rng.uniform(-.04, .04)

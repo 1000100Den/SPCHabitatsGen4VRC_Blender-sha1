@@ -45,6 +45,9 @@ def validate_materials(materials):
 
 KALPANA_RADIUS = 250
 KALPANA_LENGTH = 325
+DEFAULT_SECTOR_WIDTH = 30
+STREET_HALF_WIDTH = 5
+KALPANA_MAX_SLOTS = 7
 
 
 @dataclass(frozen=True)
@@ -69,7 +72,7 @@ class Params:
     shape: str = "torus"
     radius: float = KALPANA_RADIUS
     length: float = KALPANA_LENGTH
-    sectorWidthDegrees: float = 30
+    sectorWidthDegrees: float = DEFAULT_SECTOR_WIDTH
     landscape: bool = False
     buildingWindows: bool = False
     terrainDense: bool = False
@@ -79,8 +82,7 @@ class Params:
     def __post_init__(self):
         if self.shape not in ("torus", "kalpana"):
             raise ValueError("shape")
-        if (self.radius, self.length, self.sectorWidthDegrees) != (
-                KALPANA_RADIUS, KALPANA_LENGTH, 360/WALK_SECTORS):
+        if (self.radius, self.length) != (KALPANA_RADIUS, KALPANA_LENGTH):
             raise ValueError("Unsupported Kalpana dimensions")
         if self.shape == "kalpana":
             # The envelope is intrinsic to this habitat, even for legacy inputs.
@@ -98,11 +100,15 @@ class Params:
                 continue
             if type(value) not in (float, int) or not isfinite(value):
                 raise ValueError(key)
+        width = self.sectorWidthDegrees
+        if (not 0 < width <= 180 or 360 % width or 360 / width > 2**31 - 1
+                or self.sector_count % 2):
+            raise ValueError("sectorWidthDegrees must divide 360 into an even number of sectors")
         if type(self.buildingRows) is not int or self.buildingRows not in (1, 4):
             raise ValueError("buildingRows")
         if self.buildingRows == 4 and (self.shape != "torus" or not self.terrain):
             raise ValueError("four rows require torus terrain")
-        max_slots = 7 if self.shape == "kalpana" else 6 if self.terrain else 3
+        max_slots = KALPANA_MAX_SLOTS if self.shape == "kalpana" else 6 if self.terrain else 3
         if type(self.buildingSlots) is not int or not 1 <= self.buildingSlots <= max_slots:
             raise ValueError("buildingSlots")
         if not 0 <= self.buildingDetail <= 1:
@@ -118,6 +124,28 @@ class Params:
             raise ValueError("terrain or barrier parameters")
         if self.terrainMaxHeight + self.barrierHeight > self.tube * .75:
             raise ValueError("terrain and barrier exceed deck clearance")
+
+    @property
+    def sector_count(self):
+        return int(360 / self.sectorWidthDegrees)
+
+    @property
+    def sector_angle(self):
+        return radians(self.sectorWidthDegrees)
+
+    @property
+    def flat_degrees(self):
+        # Preserve the street width where possible, leaving room for both slopes.
+        return STREET_HALF_WIDTH * min(1, self.sectorWidthDegrees / DEFAULT_SECTOR_WIDTH)
+
+    @property
+    def flat(self):
+        return radians(self.flat_degrees)
+
+    @property
+    def slope_steps(self):
+        # Keep the full ring within the original relief triangle budget.
+        return max(1, min(20, int(20 * self.sectorWidthDegrees / DEFAULT_SECTOR_WIDTH)))
 
     @property
     def tube(self):
@@ -171,17 +199,13 @@ def box(part, center, size, angle=0):
 
 SECTORS = 4
 STEPS = 32
-WALK_SECTORS = 12
-SECTOR_ANGLE = 2*pi / WALK_SECTORS
-FLAT = radians(5)
-SLOPE_STEPS = 20
 OPENING_HALF_WIDTH = 2
 
 
-def street_block(angle, radius, size, x=0):
-    relative = angle - round(angle / SECTOR_ANGLE) * SECTOR_ANGLE
+def street_block(p, angle, radius, size, x=0):
+    relative = angle - round(angle / p.sector_angle) * p.sector_angle
     # An off-centre slot can be closest to the lip at either floor or roof.
-    return all(abs(relative + atan2(edge, r)) <= FLAT
+    return all(abs(relative + atan2(edge, r)) <= p.flat
                for edge in (x-size[0]/2, x+size[0]/2)
                for r in (radius, radius-size[1]))
 
@@ -253,13 +277,13 @@ def deck_point(radius, angle, height=0):
     return ((radius-height)*sin(angle), radius-(radius-height)*cos(angle))
 
 
-def flat_street(deck, center, radius, step, t):
+def flat_street(p, deck, center, radius, step, t):
     # Retain the original tangent planes inside the street. Add a tangent
     # at either lip so every ramp starts at exactly the same radius.
-    first = floor((center-FLAT)/step) + 1
-    stop = ceil((center+FLAT)/step)
+    first = floor((center-p.flat)/step) + 1
+    stop = ceil((center+p.flat)/step)
     angles = [i*step for i in range(first, stop)]
-    angles = [center-FLAT, *angles, center+FLAT]
+    angles = [center-p.flat, *angles, center+p.flat]
     left = deck_point(radius, angles[0])
     for a, b in zip(angles, angles[1:]):
         right = deck_point(radius, (a+b)/2, radius-radius/cos((b-a)/2))
@@ -274,7 +298,7 @@ MAX_GRADE = .6
 
 def relief_grid(p, sector, side):
     """Bound the radial and axial components together on every triangle."""
-    sector %= WALK_SECTORS
+    sector %= p.sector_count
     rng = Random(f"terrain:{p.seed}:{sector}:{side}")
     phases = [rng.uniform(0, 2*pi) for _ in range(4)]
     freq = 1 + 3*p.terrainRoughness
@@ -284,8 +308,8 @@ def relief_grid(p, sector, side):
     axis = [-z for z in reversed(axis)] + axis
     peak = p.terrainMaxHeight
     base, noise = [], []
-    for j in range(SLOPE_STEPS+1):
-        u = j/SLOPE_STEPS
+    for j in range(p.slope_steps+1):
+        u = j/p.slope_steps
         h = peak*u*u*(3-2*u)
         base.append(h)
         row = []
@@ -295,14 +319,14 @@ def relief_grid(p, sector, side):
             wave = sum(sin(pi*freq*(u+a*v)+phase)
                        for a, phase in zip((1, -.7, .4, -1.3), phases))/4
             # Keep the last strip under the wall independent of the seed.
-            envelope = 16*u*u*(1-u)**2 if j < SLOPE_STEPS-1 else 0
+            envelope = 16*u*u*(1-u)**2 if j < p.slope_steps-1 else 0
             delta = min(p.terrainAmplitude, peak)*envelope*fade**2*wave
             row.append(max(-h, min(peak-h, delta)))
         noise.append(row)
 
     # Shortest circumferential run at peak radius. Reserve the base
     # grade first, then scale the entire perturbation by the worst cell.
-    step = (SECTOR_ANGLE/2-FLAT)/SLOPE_STEPS
+    step = (p.sector_angle/2-p.flat)/p.slope_steps
     run = (p.outerRadius-p.tube-peak)*sin(step)
     scale = 1
     for j, (a, b) in enumerate(zip(noise, noise[1:])):
@@ -317,7 +341,7 @@ def relief_grid(p, sector, side):
 
 
 def slope_cell(part, points, shared=None, lane=False, triangles=False):
-    # Exact keys also join the common crest of sectors 11 and 0. Keep
+    # Exact keys also join the common crest of the last and first sectors. Keep
     # the central passage independent even where the grade is shallow.
     indices = []
     for point in points:
@@ -338,8 +362,8 @@ def relief_slope(p, sector, side, end, slope, terrain, shared):
     axis, heights = relief_grid(p, sector, side)
     r = p.outerRadius-p.tube
     for j, row in enumerate(heights):
-        angle = sector*SECTOR_ANGLE + side*(FLAT+j/SLOPE_STEPS*(SECTOR_ANGLE/2-FLAT))
-        if j == SLOPE_STEPS:
+        angle = sector*p.sector_angle + side*(p.flat+j/p.slope_steps*(p.sector_angle/2-p.flat))
+        if j == p.slope_steps:
             angle = end
         points = [(*deck_point(r, angle, h), z) for z, h in zip(axis, row)]
         if j:
@@ -360,22 +384,22 @@ def add_terrain(plan, p):
     if p.terrainSmooth:
         terrain.smooth_angle = radians(45)
     plan.parts.append(terrain)
-    crests = [(i+.5)*SECTOR_ANGLE for i in range(WALK_SECTORS)]
+    crests = [(i+.5)*p.sector_angle for i in range(p.sector_count)]
     for i, crest in enumerate(crests):
-        center = i * SECTOR_ANGLE
+        center = i * p.sector_angle
         slope = Part(f"COL_TERRAIN_SLOPE_{i:02}", (*deck_point(r, center), 0))
         plan.parts.append(slope)
-        # Share exact endpoints, including the wrap from sector 11 to 0.
+        # Share exact endpoints, including the wrap from the last sector to the first.
         for side, end in ((-1, crests[i-1]), (1, crest)):
             if p.terrainAmplitude:
                 relief_slope(p, i, side, end, slope, terrain, shared)
                 continue
-            left = deck_point(r, center + side*FLAT)
-            for j in range(1, SLOPE_STEPS+1):
-                u = j / SLOPE_STEPS
+            left = deck_point(r, center + side*p.flat)
+            for j in range(1, p.slope_steps+1):
+                u = j / p.slope_steps
                 height = p.terrainMaxHeight * u*u*(3-2*u)
-                angle = center + side*(FLAT + u*(SECTOR_ANGLE/2-FLAT))
-                right = deck_point(r, end if j == SLOPE_STEPS else angle, height)
+                angle = center + side*(p.flat + u*(p.sector_angle/2-p.flat))
+                right = deck_point(r, end if j == p.slope_steps else angle, height)
                 a, b = (left, right) if side == 1 else (right, left)
                 strip(slope, a, b, t)
                 slope_cell(terrain, ((*a, -t), (*a, t), (*b, t), (*b, -t)), shared)
@@ -483,7 +507,7 @@ def torus(p):
                 center = offset(floor, angle, x, height/2, z)
                 width = .55 if slots == 1 else .7 if slots <= 3 else .6
                 size = (pitch*width, height, depth)
-                if p.terrain and not street_block(angle, radius, size, x):
+                if p.terrain and not street_block(p, angle, radius, size, x):
                     continue
                 identifier = f"COL_BLOCK_{tag}_{j:02}"
                 if slots > 1:
@@ -494,13 +518,17 @@ def torus(p):
                 plan.boxes.append(dict(id=identifier, type="box",
                                        center=center, size=size, rotation=rotation))
         if p.terrain:
-            group = WALK_SECTORS // SECTORS
-            for sector in range(group*i, group*(i+1)):
-                flat_street(deck, sector*SECTOR_ANGLE, radius, step, t)
-        if p.landscape:
-            from .landscape import plant_deck
-            plant_deck(deck, p, radius)
-        plan.parts.append(Part("COL_FLOOR_" + tag, pivot, "", deck.vertices, deck.faces))
+            # A quarter ring need not contain an integral number of streets.
+            for sector in range(i*p.sector_count//SECTORS, (i+1)*p.sector_count//SECTORS):
+                flat_street(p, deck, sector*p.sector_angle, radius, step, t)
+        if not deck.faces:
+            # Two 180° streets leave two of the four hull quarters without a floor.
+            plan.parts.remove(deck)
+        else:
+            if p.landscape:
+                from .landscape import plant_deck
+                plant_deck(deck, p, radius)
+            plan.parts.append(Part("COL_FLOOR_" + tag, pivot, "", deck.vertices, deck.faces))
         if blocks.faces:
             plan.parts.append(blocks)
     for index, x in enumerate((-half/2, half/2)):

@@ -3,13 +3,14 @@ from math import cos, sin, pi, radians
 from random import Random
 
 from .landscape import lake_cells
-from .model import (COLORS, FLAT, KALPANA_RADIUS as RADIUS, KALPANA_LENGTH,
-                    OPENING_HALF_WIDTH, SECTOR_ANGLE, WALK_SECTORS,
-                    Part, Plan, box, building, deck_point, offset, revolve,
+from .model import (COLORS, DEFAULT_SECTOR_WIDTH, KALPANA_MAX_SLOTS, STREET_HALF_WIDTH,
+                    KALPANA_RADIUS as RADIUS, KALPANA_LENGTH,
+                    OPENING_HALF_WIDTH, Part, Plan, box, building, deck_point, offset, revolve,
                     slope_cell, street_block)
 
 END = KALPANA_LENGTH / 2
 CITY = 80
+HALF_STREET_CELLS = 5  # lake_cells uses ten columns, independent of angular width.
 ORIGIN = (0, RADIUS, 0)
 # Road edges, city lots, park strips and end promenades, mirrored about Z=0.
 HALF_GRID = (OPENING_HALF_WIDTH, 16, 32, 48, 64, CITY, 88, 104, 120, 136, 152, END)
@@ -31,20 +32,31 @@ DENSE_GRID = tuple(sorted((*GRID, -144, -96, 96, 144)))
 
 
 def section(p, sector, grid=GRID):
-    """Sample a full sector. Integer degree keys close the final seam exactly."""
+    """Keep ten street cells for the lake grid, scaling the slopes separately."""
     phase = Random(f"relief:{p.seed}:{sector}").uniform(0, 2*pi)
-    for degree in range(-15, 16):
-        angle = radians((sector*30 + degree) % 360)
-        u = max(0, (abs(degree)-5)/10)
+    half = p.sectorWidthDegrees / 2
+    # Scale perturbations quadratically with run to limit curvature on short slopes.
+    run = half - p.flat_degrees
+    default_run = DEFAULT_SECTOR_WIDTH/2 - STREET_HALF_WIDTH
+    amplitude_scale = min(1, run/default_run)**2
+    steps = max(1, min(int(default_run), int(half)-HALF_STREET_CELLS))
+    edge = HALF_STREET_CELLS + steps
+    for column in range(-edge, edge+1):
+        u = max(0, (abs(column)-HALF_STREET_CELLS)/steps)
+        degree = column*p.flat_degrees/HALF_STREET_CELLS
+        if u:
+            distance = half if u == 1 else p.flat_degrees + u*run
+            degree = distance if column > 0 else -distance
+        angle = radians((sector*p.sectorWidthDegrees + degree) % 360)
         base = p.terrainMaxHeight*u*u*(3-2*u)
         points = []
         for z in grid:
-            amplitude = min(p.terrainAmplitude, 3) * (.2 if abs(z) <= CITY else 1)
+            amplitude = min(p.terrainAmplitude, 3) * amplitude_scale * (.2 if abs(z) <= CITY else 1)
             wave = sin(phase + degree*.6 + z*(1+2*p.terrainRoughness)/32)
             delta = amplitude*16*u*u*(1-u)**2*wave if abs(z) > OPENING_HALF_WIDTH else 0
             height = max(0, min(p.terrainMaxHeight, base+delta))
             points.append((*deck_point(RADIUS, angle, height), z))
-        yield degree, points
+        yield column, degree, angle, points
 
 
 def add_box(plan, name, center, size, angle):
@@ -53,15 +65,17 @@ def add_box(plan, name, center, size, angle):
 
 
 def lots(plan, blocks, windows, p, sector, rng):
-    pitch = 2*FLAT/p.buildingSlots
-    for slot in range(p.buildingSlots):
-        angle = sector*SECTOR_ANGLE - FLAT + (slot+.5)*pitch
+    # Narrow streets cannot fit seven full-size lots. Keep the original minimum pitch.
+    slots = min(p.buildingSlots, max(1, int(KALPANA_MAX_SLOTS*p.flat_degrees/STREET_HALF_WIDTH)))
+    pitch = 2*p.flat/slots
+    for slot in range(slots):
+        angle = sector*p.sector_angle - p.flat + (slot+.5)*pitch
         for row, (a, b) in enumerate(zip(GRID, GRID[1:])):
             if surface((a+b)/2, True) != "CITY" or rng.random() >= p.density:
                 continue
             h = rng.uniform(p.minHeight, p.maxHeight)
             size = (.72*pitch*(RADIUS-h), h, .75*(b-a))
-            if not street_block(angle, RADIUS, size):
+            if not street_block(p, angle, RADIUS, size):
                 continue
             center = offset(ORIGIN, angle, 0, h/2-RADIUS, (a+b)/2)
             name = f"COL_BLOCK_{sector:02}_{slot}_{row:02}"
@@ -131,33 +145,33 @@ def generate(p):
     shared = {key: {} if p.terrainSmooth else None for key in surfaces}
     grid = DENSE_GRID if p.terrainDense else GRID
     rng = Random(p.seed)
-    for i in range(WALK_SECTORS):
-        pivot = (*deck_point(RADIUS, i*SECTOR_ANGLE), 0)
+    for i in range(p.sector_count):
+        pivot = (*deck_point(RADIUS, i*p.sector_angle), 0)
         floor = Part(f"COL_FLOOR_{i:02}", pivot)
         plan.parts.extend([Part(f"ZONE_{i:02}", pivot), floor])
         lakes = {side: lake_cells(p.seed, i, side) for side in (-1, 1)} if p.landscape else {}
         columns = list(section(p, i, grid))
-        for (_, left), (degree, right) in zip(columns, columns[1:]):
+        for (_, start, _, left), (column, stop, angle, right) in zip(columns, columns[1:]):
             # Close the variable-height end cuts against the circular shell.
-            angle = radians((i*30 + degree) % 360)
+            previous = angle - radians(stop-start)
             for end in (-END, END):
                 index = 0 if end < 0 else -1
                 edge = (left[index], right[index],
                         (*deck_point(RADIUS, angle, -1), end),
-                        (*deck_point(RADIUS, angle-radians(1), -1), end))
+                        (*deck_point(RADIUS, previous, -1), end))
                 rim = rims["A" if end < 0 else "B"]
                 rim.quad(*(edge if end > 0 else reversed(edge)))
             for k, (a, b) in enumerate(zip(grid, grid[1:])):
-                key = surface((a+b)/2, -5 < degree <= 5)
+                key = surface((a+b)/2, -HALF_STREET_CELLS < column <= HALF_STREET_CELLS)
                 if lakes and key in ("PARK", "WATER"):
                     side = 1 if a >= 0 else -1
-                    cell_id = degree, 88 + 16*((min(abs(a), abs(b))-88)//16)
+                    cell_id = column, 88 + 16*((min(abs(a), abs(b))-88)//16)
                     key = "WATER" if cell_id in lakes[side] else "PARK"
                 cell = left[k], left[k+1], right[k+1], right[k]
                 slope_cell(floor, cell, triangles=True)
                 slope_cell(surfaces[key], cell, shared[key], a < 0 < b, triangles=True)
         lots(plan, blocks, windows, p, i, rng)
-        crest = (i+.5)*SECTOR_ANGLE
+        crest = (i+.5)*p.sector_angle
         width = (END-OPENING_HALF_WIDTH)*p.barrierDensity
         if width:
             for j, sign in enumerate((-1, 1)):
