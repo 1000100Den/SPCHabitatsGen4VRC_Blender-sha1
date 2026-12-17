@@ -23,7 +23,7 @@
       "const": "space-colony-boundary"
     },
     "schemaVersion": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "modelFile": {
       "enum": [
@@ -41,6 +41,58 @@
     },
     "gravityMode": {
       "const": "unity-down"
+    },
+    "habitat": {
+      "type": "object",
+      "required": ["shape", "radius", "sectorWidthDegrees", "gravity"],
+      "properties": {
+        "shape": {
+          "enum": ["torus", "kalpana"]
+        },
+        "radius": {
+          "description": "Distance in metres from the bottom deck origin to the rotation axis.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "length": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sectorWidthDegrees": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 360
+        },
+        "gravity": {
+          "type": "object",
+          "required": ["mode", "center", "axis"],
+          "properties": {
+            "mode": {
+              "const": "unity-down"
+            },
+            "center": {
+              "description": "Unity root coordinates [0, radius, 0] in metres.",
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": [
+                {"const": 0},
+                {"type": "number", "exclusiveMinimum": 0},
+                {"const": 0}
+              ]
+            },
+            "axis": {
+              "description": "Rotation axis in Unity coordinates.",
+              "const": [0, 0, 1]
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {"shape": {"const": "kalpana"}}
+      },
+      "then": {"required": ["length"]},
+      "else": {"not": {"required": ["length"]}}
     },
     "generation": {
       "type": "object",
@@ -451,6 +503,7 @@
     }
   },
   "then": {
+    "required": ["habitat"],
     "properties": {
       "generation": {
         "properties": {

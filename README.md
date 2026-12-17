@@ -1,6 +1,6 @@
 # SPCHabitatsGen4VRC_Blender
 
-Blender側でスペースコロニー（第一対象：スタンフォードトーラス）の内装モデルを手続き生成し、境界仕様v0.2に沿った受け渡しパッケージ（`colony.fbx`＋`colony.colony.json`＋テクスチャ＋`validation-a.json`）を出力する生成器。
+Blender側でスペースコロニー（第一対象：スタンフォードトーラス）の内装モデルを手続き生成し、サイドカー v0.3.0 を含む受け渡しパッケージ（`colony.fbx`＋`colony.colony.json`＋テクスチャ＋`validation-a.json`）を出力する生成器。
 
 ## Blender Extensions 版（4.3.2 専用）
 
@@ -103,9 +103,9 @@ buildingWindows は入力専用で、サイドカーから再生成するとき�
 ### Kalpana One
 
 CLI の `--params` または拡張機能の入力に [params-kalpana.json](examples/params-kalpana.json) を指定する。
-`shape` は `torus`（省略時）または `kalpana`。トーラスでは従来のサイドカー形式を維持する。
+`shape` は `torus`（省略時）または `kalpana`。トーラスの `generation.parameters` は従来形式を維持する。
 Kalpana One は半径 `radius=250` m、長さ `length=325` m、`sectorWidthDegrees=30`° 固定。
-v0.2 必須の `outerRadius` は従来の高さ検証に使い、円筒の半径は変えない。
+入力に必須の `outerRadius` は従来の高さ検証に使い、円筒の半径は変えない。
 地形と中心軸は常に生成する。軸は Unity 座標 (0, 250, z)、中央通路は |z| ≤ 2 m。
 街区は |z| ≤ 80 m、境界道路は 80–88 m、緑地は 88–152 m、端部道路は 152–162.5 m。
 水面は不透明で床と同じ当たり判定を持つ。重力は引き続き `unity-down`。
@@ -113,7 +113,7 @@ v0.2 必須の `outerRadius` は従来の高さ検証に使い、円筒の半径
 ### セクタごとの景観
 
 入力 JSON の `"landscape": true` で有効化する。省略または false で従来の配置に戻る。
-全 example で有効。サイドカー v0.2 のキーを維持するため、再生成時には元の入力 JSON を保存して使う。
+全 example で有効。この設定は入力専用のため、再生成時には元の入力 JSON を保存して使う。
 Kalpana One では平坦部の両側で、16 m 幅の隣接する2列にずらして池を配置し、残りを公園にする。
 トーラスでは建物の外側に緑地と水面を設け、水面の中心と幅を変える。色は甲板の AO 頂点カラーに乗算する。
 どちらも seed、セクタ、左右から専用の乱数列を作る。水面は歩行可能。
@@ -165,7 +165,7 @@ terrainMaxHeight × u²(3−2u) として 0.5° 刻みで結ぶ。境界ごと�
 振幅0では起伏の2項目をサイドカーから省略する。
 
 入力例はすべて terrainDense、landscape、buildingWindows、trees を有効にしている。
-この4項目と buildingRows はサイドカー v0.2 に記録しないため、再生成には入力 JSON を保存する。
+この4項目と buildingRows はサイドカーに記録しないため、再生成には入力 JSON を保存する。
 トーラスの坂は中央開口を含めて軸方向19区間で、描画・衝突それぞれ
 12街区 × 左右2面 × 20区間 × 19区間 × 2枚 = 18,240枚。
 Kalpana は両端の緑地を |z| = 96, 144 m で追加分割し、池の配置は元の16 m区画に従う。
@@ -186,6 +186,12 @@ ZONE は従来の4区画。地形有効時は structures が false でも生成�
 [ブリーフ01](docs/brief.md)の抜粋を基にした[暫定スキーマ](schema/colony.schema.json)。
 境界仕様の正本と Unity 側の実装との突き合わせは未実施。未知フィールドは許容する。
 JSON は Unity の XYZ（m）、Blender では XZY に並べ替えて面の巻きも反転する。
+
+サイドカー `schemaVersion: "0.3.0"` では `colony.fbx` に `habitat` が必須。検査用の `golden.fbx` では省略する。
+- `shape` は `torus` または `kalpana`。`radius` は床原点から回転軸までの距離（m）で、トーラスは `outerRadius − t`、Kalpana は円筒半径。`length`（m）は Kalpana のみ必須で、トーラスでは省略する。
+- `sectorWidthDegrees` は歩行セクタの角度（0° 超、360° 以下）。現在は両形状とも 30°。
+- `gravity.center` は `[0, radius, 0]`、`gravity.axis` は回転軸 `[0, 0, 1]`。`gravity.mode` と既存の `gravityMode` はともに `unity-down`。重力は Unity の −Y 方向のまま。
+
 リングの position は統合時はトーラス中心、区画別では区画中央付近の床中心。ZONE は中心線上の代表点で、内向き法線の
 検査では各面に最も近い円形中心線上の点を使う。COL_FLOOR は非描画の歩行用メッシュ、
 壁と建物は JSON のみの box（中心、全寸法、xyzw 回転）。expected.objects はルートを含み、
@@ -268,6 +274,6 @@ Kalpana では MAT_PARK、MAT_WATER、MAT_ROAD、MAT_LIGHT も指定できます
 アドオンの Material Settings (RGBA) で対象にチェックを入れ、色を選んで Generate Colony を実行します。
 カラーピッカーの初期値は組み込み色です。有効な欄のみ JSON の色より優先し、元ファイルは変更しません。
 
-境界仕様 v0.2 の標準欄は RGB、unlit、片面固定です。RGB は変更後の色を出力し、
+マテリアルの標準欄は RGB、unlit、片面固定です。RGB は変更後の色を出力し、
 明示指定は使用中の各 `materials[].overrides` と `generation.parameters.materials` に保存します。
 追加項目を無視する読み込み側ではアルファ、lit、両面指定は反映されません。

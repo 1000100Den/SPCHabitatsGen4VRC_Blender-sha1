@@ -10,6 +10,7 @@ import pytest
 
 from colony_core.model import Params, colony, offset
 from colony_core.sidecar import build, export_options
+from sidecar_compat import as_v02
 
 
 def example(name):
@@ -30,7 +31,7 @@ def metadata(plan, p):
 def test_disabled(name, digest):
     p = replace(example(name), trees=False)
     plan = colony(p)
-    assert sha256(repr((plan, metadata(plan, p))).encode()).hexdigest() == digest
+    assert sha256(repr((plan, as_v02(metadata(plan, p)))).encode()).hexdigest() == digest
     with pytest.raises(ValueError):
         replace(p, trees=1)
 

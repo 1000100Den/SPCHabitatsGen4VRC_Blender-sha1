@@ -10,6 +10,7 @@ import pytest
 
 from colony_core.model import Params, colony
 from colony_core.sidecar import LIMITS, build, export_options
+from sidecar_compat import as_v02
 
 
 def example(name, *, legacy=False):
@@ -38,7 +39,7 @@ def test_landscape_compatibility(name, digest):
     legacy = colony(off)
     data = metadata(legacy, off)
     geometry = [(a.vertices, a.faces) for a in legacy.parts]
-    assert hashlib.sha256(repr((geometry, data)).encode()).hexdigest() == digest
+    assert hashlib.sha256(repr((geometry, as_v02(data))).encode()).hexdigest() == digest
     if name == "kalpana":
         water = next(a for a in legacy.parts if a.name == "MOD_WATER_LAKE")
         assert {abs(z) for _, _, z in water.vertices} == {104, 120, 136}
