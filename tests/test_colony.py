@@ -243,6 +243,7 @@ def test_legacy_materials(example):
 
     source = Path(__file__).resolve().parents[1] / "examples" / example
     params = json.loads(source.read_text())
+    params.pop("buildingWindows")
     p = Params(**params)
     empty = Params(**params, materials={})
     data = sidecar(colony(p), p)

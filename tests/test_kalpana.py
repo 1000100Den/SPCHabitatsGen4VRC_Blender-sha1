@@ -42,7 +42,7 @@ def test_budget_and_sidecar(habitat):
     parts, data = habitat
     params = data["generation"]["parameters"]
     assert "landscape" not in params
-    assert Params(**params, landscape=True) == example("kalpana")
+    assert Params(**params, landscape=True, buildingWindows=True) == example("kalpana")
     assert (params["shape"], params["radius"], params["length"],
             params["sectorWidthDegrees"]) == ("kalpana", 250, 325, 30)
     assert data["schemaVersion"] == "0.2.0"

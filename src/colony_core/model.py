@@ -7,6 +7,7 @@ from random import Random
 COLORS = {
     "MAT_DECK": (.45, .5, .55),
     "MAT_HULL": (.72, .78, .8),
+    "MAT_WINDOW": (1, .85, .55),
     "MAT_BLOCK": (.52, .64, .73),
     "MAT_MIRROR": (.96, .98, 1),
     "MAT_SOLAR": (.025, .07, .22),
@@ -67,6 +68,7 @@ class Params:
     length: float = KALPANA_LENGTH
     sectorWidthDegrees: float = 30
     landscape: bool = False
+    buildingWindows: bool = False
 
     def __post_init__(self):
         if self.shape not in ("torus", "kalpana"):
@@ -83,7 +85,7 @@ class Params:
             if key == "materials":
                 validate_materials(value)
                 continue
-            if key in ("structures", "terrain", "terrainSmooth", "landscape"):
+            if key in ("structures", "terrain", "terrainSmooth", "landscape", "buildingWindows"):
                 if type(value) is not bool:
                     raise ValueError(key)
                 continue
@@ -172,32 +174,60 @@ def street_block(angle, radius, size, x=0):
                for r in (radius, radius-size[1]))
 
 
-def building(part, center, size, angle, p, identifier):
-    """Compose up to six boxes in normalized local bounds."""
+def windowed_box(part, windows, center, size, angle, rng):
+    """Split the four walls into sill, glazing and lintel without overlapping faces."""
+    w, h, d = (s / 2 for s in size)
+    base = len(part.vertices)
+    for y in (-h, -.2*h, .4*h, h):
+        for x, z in ((-w, -d), (w, -d), (w, d), (-w, d)):
+            part.vertices.append(offset(center, angle, x, y, z))
+    part.faces.extend([(base, base+1, base+2, base+3),
+                       (base+15, base+14, base+13, base+12)])
+    for i in range(4):
+        j = (i+1) % 4
+        for start in (base, base+8):
+            part.faces.append((start+i, start+i+4, start+j+4, start+j))
+        windows.quad(*(part.vertices[base+k] for k in (4+i, 8+i, 8+j, 4+j)))
+        tint = (1, 1, 1) if rng.random() < .5 else (.09, .16, .28)
+        windows.tints.extend([tint]*4)
+
+
+def building(part, center, size, angle, p, identifier, windows=None):
+    """Compose up to six boxes, splitting the main walls if given a window mesh."""
+    def body(pos, dimensions):
+        if windows is None:
+            return box(part, pos, dimensions, angle)
+        lighting = Random(f"windows:{p.seed}:{identifier}")
+        windowed_box(part, windows, pos, dimensions, angle, lighting)
+
     if not p.buildingDetail:
-        return box(part, center, size, angle)
+        return body(center, size)
     rng = Random(f"building:{p.seed}:{identifier}")
     if rng.random() >= p.buildingDetail:
-        return box(part, center, size, angle)
+        return body(center, size)
 
     w, h, d = size
 
-    def piece(x, y, z, width, height, depth):
+    def piece(x, y, z, width, height, depth, *, main=False):
         pos = offset(center, angle, x*w, (y-.5)*h, z*d)
-        box(part, pos, (width*w, height*h, depth*d), angle)
+        dimensions = (width*w, height*h, depth*d)
+        if main:
+            body(pos, dimensions)
+        else:
+            box(part, pos, dimensions, angle)
 
     style = rng.choice(("setback", "roof", "facade"))
     if style == "setback":
-        piece(0, .3, 0, 1, .6, 1)
+        piece(0, .3, 0, 1, .6, 1, main=True)
         piece(0, .8, 0, .72, .4, .7)
     elif style == "roof":
-        piece(0, .425, 0, 1, .85, 1)
+        piece(0, .425, 0, 1, .85, 1, main=True)
         for side in (-1, 1):
             piece(.46*side, .89, 0, .08, .08, 1)
             piece(0, .89, .46*side, .84, .08, .08)
         piece(.1, .925, 0, .45, .15, .36)
     else:
-        piece(0, .5, 0, 1, 1, .8)
+        piece(0, .5, 0, 1, 1, .8, main=True)
         for side in (-1, 1):
             for x in (-.28, .28):
                 piece(x, .5, .45*side, .22, 1, .1)
@@ -362,6 +392,8 @@ def colony(p):
     radius = p.outerRadius - t
     step = 2*pi / (SECTORS * STEPS)
     materials = ["MAT_DECK", "MAT_HULL", "MAT_BLOCK"]
+    if p.buildingWindows:
+        materials.append("MAT_WINDOW")
     if p.structures:
         materials.extend(("MAT_MIRROR", "MAT_SOLAR", "MAT_FURNACE"))
     colors = {k: COLORS[k] for k in materials}
@@ -370,6 +402,7 @@ def colony(p):
         if name in colors and "color" in opts:
             plan.colors[name] = tuple(opts["color"][:3])
     ring_center = (0, radius, 0)
+    windows = Part("MOD_BLOCK_WINDOW_RING", ring_center, "MAT_WINDOW") if p.buildingWindows else None
     half = radius * tan(step/2)
     edge_radius = radius / cos(step/2)
 
@@ -426,7 +459,7 @@ def colony(p):
                 identifier = f"COL_BLOCK_{tag}_{j:02}"
                 if slots > 1:
                     identifier += f"_{slot}"
-                building(blocks, center, size, angle, p, identifier)
+                building(blocks, center, size, angle, p, identifier, windows)
                 plan.boxes.append(dict(id=identifier, type="box",
                                        center=center, size=size, rotation=rotation))
         if p.terrain:
@@ -455,7 +488,9 @@ def colony(p):
                 target.faces.extend(tuple(base+i for i in face) for face in part.faces)
         plan.parts = [part for part in plan.parts if not part.material]
         plan.parts.extend(merged.values())
-        add_structures(plan, p)
+        add_structures(plan, p, combine_panels=bool(p.terrain and windows and windows.faces))
+    if windows and windows.faces:
+        plan.parts.append(windows)
     if p.terrain:
         add_terrain(plan, p)
     return plan
@@ -482,7 +517,7 @@ def occlusion(part):
     if part.name.startswith("INT_HULL_"):
         max_z = max(abs(v[2]) for v in part.vertices)
     for i, (_, _, z) in enumerate(part.vertices):
-        if part.name.startswith("MOD_BLOCK_"):
+        if part.name.startswith("MOD_BLOCK_") and part.material != "MAT_WINDOW":
             # box() emits four base vertices followed by their roof counterparts.
             base = part.vertices[i if i % 8 < 4 else i-4]
             yield .65 + .35 * min(dist(part.vertices[i], base)/2, 1)
@@ -510,7 +545,7 @@ def revolve(part, profile, point, steps=32):
         previous = ring
 
 
-def add_structures(plan, p):
+def add_structures(plan, p, combine_panels=False):
     outer, t = p.outerRadius, p.tube
     r = outer - t
     center = (0, r, 0)
@@ -555,6 +590,11 @@ def add_structures(plan, p):
     arm = .012*outer
     box(support, (0, r, panel_z+.05*outer), (arm, arm, .1*outer))
     box(support, (0, r, panel_z), (.12*outer, arm, arm))
+    # Terrain and windows together need one of the two panel slots.
+    if combine_panels:
+        panel = module("SOLAR_PANEL_L_R", (0, r, panel_z), "MAT_SOLAR")
     for side, sign in (("L", -1), ("R", 1)):
-        panel = module("SOLAR_PANEL_" + side, (sign*.31*outer, r, panel_z), "MAT_SOLAR")
-        box(panel, panel.position, (.5*outer, .005*outer, .2*outer))
+        position = (sign*.31*outer, r, panel_z)
+        if not combine_panels:
+            panel = module("SOLAR_PANEL_" + side, position, "MAT_SOLAR")
+        box(panel, position, (.5*outer, .005*outer, .2*outer))
