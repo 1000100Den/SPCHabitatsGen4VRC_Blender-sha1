@@ -20,10 +20,11 @@ def metadata(plan, p):
 
 
 # Full plans (including window tints) and sidecars captured on 265c139.
+# Kalpana updated from 44a9d03 for glass walls and opaque end cuts.
 @pytest.mark.parametrize("name,digest", [
     ("default", "4fe30b6c6e4bb6e9dce29d8f6d3d42d46adf54e882598775bd46c953e8638cc2"),
     ("terrain", "68bdccb5cb09132f8e2db045aeca61f5aeba9edc8cd03161fbccc85ebc86e1ea"),
-    ("kalpana", "beb8bb836574f3388424ef1280b4b883d82ccc409ab1faaecdd7b14705cfe5f2"),
+    ("kalpana", "84e317f1f3dab6919947f6ff7e68541d897d944be824cae8ea709b6d0e7545dd"),
 ])
 def test_previous_presets(name, digest):
     path = ROOT / "tests/fixtures/legacy" / f"params-{name}.json"
@@ -108,10 +109,11 @@ def test_dense_parameters(invalid):
 
 
 # Full plans and v0.3 sidecars captured from fb4b736 before changing sector math.
+# Kalpana updated from 44a9d03 for glass walls and opaque end cuts.
 @pytest.mark.parametrize("name,digest", [
     ("default", "1915698fedae83c3fadd514c67ee2431b21bc0ad37cecb3ea2709f043db662af"),
     ("terrain", "acc92eb22b87e5339cab64b60bca992d2af549920f4ae80ff99d7c3a56b29ccc"),
-    ("kalpana", "2129004fe02ba890adfe89b428155a1ecc915852fdbd9ddd28d2706490b650b7"),
+    ("kalpana", "91150261cbd6133c4cb2672f10009351c02376212fd73bf83f4fc1c7fdeed25d"),
 ])
 def test_sector_default(name, digest):
     path = ROOT / "examples" / f"params-{name}.json"

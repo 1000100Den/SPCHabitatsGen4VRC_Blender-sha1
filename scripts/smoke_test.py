@@ -22,6 +22,12 @@ def smoke(directory, params):
     path = directory / data["modelFile"]
     assert data == json.loads(path.with_suffix(".colony.json").read_text())
     assert hashlib.sha256(path.read_bytes()).hexdigest() == data["modelSha256"]
+    if params and params.shape == "kalpana":
+        glass = bpy.data.materials["MAT_GLASS"]
+        alpha = params.materials.get("MAT_GLASS", {}).get("alpha", .25)
+        assert abs(glass.diffuse_color[3] - alpha) < 1e-6
+        bsdf = glass.node_tree.nodes["Principled BSDF"]
+        assert abs(bsdf.inputs["Alpha"].default_value - alpha) < 1e-6
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.fbx(filepath=str(path)) == {"FINISHED"}
     inspect_scene(data, directory / "roundtrip.json")
@@ -149,6 +155,7 @@ with TemporaryDirectory() as tmp:
     check_terrain(Path(tmp), terrain)
     for case in (default, replace(default, structures=False),
                  terrain, kalpana,
+                 replace(kalpana, materials={"MAT_GLASS": {"alpha": .4, "shader": "lit"}}),
                  *(replace(p, sectorWidthDegrees=w) for w in (20, 45) for p in (default, kalpana)),
                  Params(900, 1, 1, 4, 12, structures=False, terrain=True),
                  Params(900, 1, 1, 4, 12), Params(400, 1, 0, 4, 12), None):

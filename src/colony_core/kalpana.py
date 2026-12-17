@@ -83,11 +83,10 @@ def lots(plan, blocks, windows, p, sector, rng):
             add_box(plan, name, center, size, angle)
 
 
-def shell(plan, rims=None):
+def shell(plan, hull):
     def point(z, x, y):
         return x, RADIUS+y, z
 
-    hull = Part("EXT_HULL_CYLINDER", ORIGIN, "MAT_HULL")
     revolve(hull, [(-END, RADIUS+1), (END, RADIUS+1)], point, 360)
     plan.parts.append(hull)
     shaft = Part("MOD_AXIS_LIGHT", ORIGIN, "MAT_LIGHT")
@@ -101,10 +100,8 @@ def shell(plan, rims=None):
         profile = [(sign*(END+65*sin(i*pi/32)), (RADIUS+1)*cos(i*pi/32))
                    for i in range(16)] + [(sign*(END+65), 0)]
         for kind, samples in (("WALL", profile[:6]), ("DOME", profile[5:])):
-            if rims and kind == "WALL":
-                cap = rims[tag]
-            else:
-                cap = Part(f"INT_CAP_{kind}_{tag}", ORIGIN, "MAT_HULL")
+            material = "MAT_GLASS" if kind == "WALL" else "MAT_HULL"
+            cap = Part(f"INT_CAP_{kind}_{tag}", ORIGIN, material)
             # Interior winding, including the single pole.
             revolve(cap, samples[::-1] if sign > 0 else samples, point, 360)
             plan.parts.append(cap)
@@ -122,10 +119,14 @@ def generate(p):
                   MAT_ROAD=(.27, .3, .32), MAT_LIGHT=(1, .96, .78))
     if not p.buildingWindows:
         del colors["MAT_WINDOW"]
-    for name, opts in p.materials.items():
+    glass = p.materials.get("MAT_GLASS", {})
+    rgba = glass.get("color", (.68, .80, .88, .25))
+    alpha = glass.get("alpha", rgba[3])
+    overrides = dict(p.materials, MAT_GLASS=dict(glass, color=[*rgba[:3], alpha], alpha=alpha))
+    for name, opts in overrides.items():
         if "color" in opts:
             colors[name] = tuple(opts["color"][:3])
-    plan = Plan(colors=colors, overrides=p.materials)
+    plan = Plan(colors=colors, overrides=overrides)
     surfaces = {}
     for key in ("CITY", "ROAD", "PARK", "WATER"):
         name = "MOD_WATER_LAKE" if key == "WATER" else "MOD_GROUND_"+key
@@ -135,13 +136,12 @@ def generate(p):
     blocks = Part("MOD_BLOCK_CITY", ORIGIN, "MAT_BLOCK")
     windows = Part("MOD_BLOCK_WINDOW_CITY", ORIGIN, "MAT_WINDOW") if p.buildingWindows else None
     walls = Part("MOD_BARRIER_CREST", ORIGIN, "MAT_HULL")
-    if p.trees:
-        # Keep each end cut with its adjacent wall to save a slot.
-        rims = {tag: Part("INT_CAP_WALL_"+tag, ORIGIN, "MAT_HULL") for tag in "AB"}
-    else:
+    hull = Part("EXT_HULL_CYLINDER", ORIGIN, "MAT_HULL")
+    # With trees all 16 slots are used. Keep the opaque end cuts on the hull.
+    rim = hull
+    if not p.trees:
         rim = Part("INT_CAP_RIM", ORIGIN, "MAT_HULL")
         plan.parts.append(rim)
-        rims = dict(A=rim, B=rim)
     shared = {key: {} if p.terrainSmooth else None for key in surfaces}
     grid = DENSE_GRID if p.terrainDense else GRID
     rng = Random(p.seed)
@@ -159,7 +159,6 @@ def generate(p):
                 edge = (left[index], right[index],
                         (*deck_point(RADIUS, angle, -1), end),
                         (*deck_point(RADIUS, previous, -1), end))
-                rim = rims["A" if end < 0 else "B"]
                 rim.quad(*(edge if end > 0 else reversed(edge)))
             for k, (a, b) in enumerate(zip(grid, grid[1:])):
                 key = surface((a+b)/2, -HALF_STREET_CELLS < column <= HALF_STREET_CELLS)
@@ -185,5 +184,5 @@ def generate(p):
         plan.parts.append(Part(f"SPAWN_{i:02}", (x, .1, 0)))
     if windows and windows.faces:
         plan.parts.append(windows)
-    shell(plan, rims if p.trees else None)
+    shell(plan, hull)
     return plan
