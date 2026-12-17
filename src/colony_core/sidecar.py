@@ -50,7 +50,8 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
-    # Grid, rows, landscape and windows are input-only switches in boundary v0.2.
+    # Grid, rows, landscape, windows and trees are input-only switches in boundary v0.2.
+    parameters.pop("trees", None)
     parameters.pop("terrainDense", None)
     parameters.pop("buildingRows", None)
     parameters.pop("landscape", None)

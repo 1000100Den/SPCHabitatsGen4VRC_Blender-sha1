@@ -118,6 +118,22 @@ Kalpana One では平坦部の両側で、16 m 幅の隣接する2列にずら�
 トーラスでは建物の外側に緑地と水面を設け、水面の中心と幅を変える。色は甲板の AO 頂点カラーに乗算する。
 どちらも seed、セクタ、左右から専用の乱数列を作る。水面は歩行可能。
 
+### 樹木（任意）
+
+`"trees": true` で両端の緑地と街区の空き地に広葉樹と針葉樹を混植する。
+省略時は false。樹木専用の乱数列を形状、seed、セクタ番号から作る。
+1セクタ最大57本、1本48三角形（幹24、樹冠2〜3個で計24）。
+候補が不足した場合は本数を減らし、根元の間隔4.5 m以上を維持する。
+床面上で放射方向の勾配が35%以下の点を選び、道路、水面、建物、中央通路を避ける。
+各セクタの中心から樹冠までを±13.5°以内に収め、境界の隔壁から離す。
+
+描画は `MOD_TREE_TRUNK` と `MOD_TREE_LEAF` に集約し、幹だけに
+`COL_TREE_セクタ番号_連番` の box を置く。
+8材質・16スロット以内に収めるため、樹木有効時はトーラスのスポークを1つにまとめ、
+Kalpana の端部の縁は各端壁に含める。入力例ではトーラスの反射板と太陽炉、
+Kalpana の街区と公園と道路がそれぞれ材質を共有し、色の違いは AO 頂点色で保つ。
+明示的な上書きがある材質は共有しない。共有できる材質が不足すると入力エラーになる。
+
 ### 全周の地形（任意）
 
 CLI の `--params` または拡張機能の入力 JSON に [params-terrain.json](examples/params-terrain.json) を指定する。
@@ -148,17 +164,17 @@ terrainMaxHeight × u²(3−2u) として 0.5° 刻みで結ぶ。境界ごと�
 坂ごとに振幅を縮小する。隔壁の上端は変えず、底を最大0.3 m埋める。
 振幅0では起伏の2項目をサイドカーから省略する。
 
-入力例はすべて terrainDense、landscape、buildingWindows を有効にしている。
-この3項目と buildingRows はサイドカー v0.2 に記録しないため、再生成には入力 JSON を保存する。
+入力例はすべて terrainDense、landscape、buildingWindows、trees を有効にしている。
+この4項目と buildingRows はサイドカー v0.2 に記録しないため、再生成には入力 JSON を保存する。
 トーラスの坂は中央開口を含めて軸方向19区間で、描画・衝突それぞれ
 12街区 × 左右2面 × 20区間 × 19区間 × 2枚 = 18,240枚。
 Kalpana は両端の緑地を |z| = 96, 144 m で追加分割し、池の配置は元の16 m区画に従う。
 
-| 入力例（seed 0） | 振幅 m | 粗さ | 棟数 | 描画三角形 | 衝突三角形 | 最大プロキシ |
-|---|---:|---:|---:|---:|---:|---:|
-| params-default.json | 3 | 0.5 | 888 | 94,080 | 19,192 | 1,520 |
-| params-terrain.json | 4 | 0.4 | 888 | 94,080 | 19,192 | 1,520 |
-| params-kalpana.json | 2.2 | 0.5 | 746 | 96,104 | 19,440 | 1,620 |
+| 入力例（seed 0） | 振幅 m | 粗さ | 棟数 | 樹木数 | 樹木三角形 | 描画三角形（計） | 衝突三角形 | 最大プロキシ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| params-default.json | 3 | 0.5 | 888 | 684 | 32,832 | 126,912 | 19,192 | 1,520 |
+| params-terrain.json | 4 | 0.4 | 888 | 684 | 32,832 | 126,912 | 19,192 | 1,520 |
+| params-kalpana.json | 2.2 | 0.5 | 746 | 684 | 32,832 | 128,936 | 19,440 | 1,620 |
 
 描画は MOD_TERRAIN_RING にまとめ、COL_TERRAIN_SLOPE_00〜11 が各街区の左右の坂を、
 COL_TERRAIN_WALL_* が隔壁の box を表す。中央開口には歩行面が続く。
@@ -243,7 +259,8 @@ MIT License（[LICENSE](LICENSE) 参照）
 }
 ```
 
-対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_WINDOW、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE。
+対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_WINDOW、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE、MAT_TRUNK、MAT_LEAF。
+Kalpana では MAT_PARK、MAT_WATER、MAT_ROAD、MAT_LIGHT も指定できます。
 各項目は省略可能です。color は RGBA 各0〜1、shader は unlit または lit、doubleSided は真偽値です。
 内装シェルと共用の MAT_HULL は片面固定です。両面指定は薄い面に限定してください。
 未指定時は従来の色、不透明、unlit、片面を使います。

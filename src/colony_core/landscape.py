@@ -3,6 +3,9 @@ from math import atan2, cos, pi
 from random import Random
 
 
+DECK_BANDS = ("grass", "water", "grass", "street", "grass", "water", "grass")
+
+
 def lake_cells(seed, sector, side):
     """Two staggered lobes on the existing 16 m grid, inside the flat ±5°."""
     rng = Random(f"landscape:kalpana:{seed}:{sector}:{side}")
@@ -49,9 +52,9 @@ def plant_deck(deck, p, radius):
     vertices = deck.vertices
     deck.vertices, deck.faces = [], []
     # Linear RGB multipliers for the existing deck material and AO attribute.
-    grass, water, street = (.47, .92, .44), (.18, .76, 1), (1, 1, 1)
+    colors = dict(grass=(.47, .92, .44), water=(.18, .76, 1), street=(1, 1, 1))
     for i in range(0, len(vertices), 4):
         left, right = column(vertices[i]), column(vertices[i+3])
-        for j, tint in enumerate((grass, water, grass, street, grass, water, grass)):
+        for j, band in enumerate(DECK_BANDS):
             deck.quad(left[j], left[j+1], right[j+1], right[j])
-            deck.tints.extend([tint]*4)
+            deck.tints.extend([colors[band]]*4)

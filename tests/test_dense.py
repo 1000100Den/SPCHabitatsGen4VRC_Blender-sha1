@@ -46,7 +46,9 @@ def test_dense_examples(name):
     plan = colony(p)
     data = metadata(plan, p)
     counts = data["expected"]
-    assert 90000 <= counts["triangles"] <= 100000
+    trees = sum(a.triangles for a in plan.parts if a.name.startswith("MOD_TREE_"))
+    assert 30000 <= trees <= 36000
+    assert 90000 <= counts["triangles"]-trees <= 100000
     for key, limit in LIMITS.items():
         assert counts[key] <= limit
     assert {"terrainDense", "buildingRows"}.isdisjoint(data["generation"]["parameters"])

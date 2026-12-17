@@ -69,7 +69,7 @@ def lots(plan, blocks, windows, p, sector, rng):
             add_box(plan, name, center, size, angle)
 
 
-def shell(plan):
+def shell(plan, rims=None):
     def point(z, x, y):
         return x, RADIUS+y, z
 
@@ -87,7 +87,10 @@ def shell(plan):
         profile = [(sign*(END+65*sin(i*pi/32)), (RADIUS+1)*cos(i*pi/32))
                    for i in range(16)] + [(sign*(END+65), 0)]
         for kind, samples in (("WALL", profile[:6]), ("DOME", profile[5:])):
-            cap = Part(f"INT_CAP_{kind}_{tag}", ORIGIN, "MAT_HULL")
+            if rims and kind == "WALL":
+                cap = rims[tag]
+            else:
+                cap = Part(f"INT_CAP_{kind}_{tag}", ORIGIN, "MAT_HULL")
             # Interior winding, including the single pole.
             revolve(cap, samples[::-1] if sign > 0 else samples, point, 360)
             plan.parts.append(cap)
@@ -118,8 +121,13 @@ def generate(p):
     blocks = Part("MOD_BLOCK_CITY", ORIGIN, "MAT_BLOCK")
     windows = Part("MOD_BLOCK_WINDOW_CITY", ORIGIN, "MAT_WINDOW") if p.buildingWindows else None
     walls = Part("MOD_BARRIER_CREST", ORIGIN, "MAT_HULL")
-    rims = Part("INT_CAP_RIM", ORIGIN, "MAT_HULL")
-    plan.parts.append(rims)
+    if p.trees:
+        # Keep each end cut with its adjacent wall to save a slot.
+        rims = {tag: Part("INT_CAP_WALL_"+tag, ORIGIN, "MAT_HULL") for tag in "AB"}
+    else:
+        rim = Part("INT_CAP_RIM", ORIGIN, "MAT_HULL")
+        plan.parts.append(rim)
+        rims = dict(A=rim, B=rim)
     shared = {key: {} if p.terrainSmooth else None for key in surfaces}
     grid = DENSE_GRID if p.terrainDense else GRID
     rng = Random(p.seed)
@@ -137,7 +145,8 @@ def generate(p):
                 edge = (left[index], right[index],
                         (*deck_point(RADIUS, angle, -1), end),
                         (*deck_point(RADIUS, angle-radians(1), -1), end))
-                rims.quad(*(edge if end > 0 else reversed(edge)))
+                rim = rims["A" if end < 0 else "B"]
+                rim.quad(*(edge if end > 0 else reversed(edge)))
             for k, (a, b) in enumerate(zip(grid, grid[1:])):
                 key = surface((a+b)/2, -5 < degree <= 5)
                 if lakes and key in ("PARK", "WATER"):
@@ -162,5 +171,5 @@ def generate(p):
         plan.parts.append(Part(f"SPAWN_{i:02}", (x, .1, 0)))
     if windows and windows.faces:
         plan.parts.append(windows)
-    shell(plan)
+    shell(plan, rims if p.trees else None)
     return plan
