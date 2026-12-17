@@ -25,6 +25,11 @@ def smoke(directory, params):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.fbx(filepath=str(path)) == {"FINISHED"}
     inspect_scene(data, directory / "roundtrip.json")
+    if params and params.buildingWindows and params.density:
+        window, = [o for o in bpy.data.objects if o.name.startswith("MOD_BLOCK_WINDOW_")]
+        assert window.active_material.name == "MAT_WINDOW"
+        colors = window.data.color_attributes["AO"].data
+        assert len({tuple(round(c, 2) for c in v.color[:3]) for v in colors}) == 2
     if params and params.landscape and params.shape == "torus":
         decks = [o.data for o in bpy.data.objects if o.name.startswith("MOD_DECK_")]
         assert decks

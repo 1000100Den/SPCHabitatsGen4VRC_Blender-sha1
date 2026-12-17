@@ -50,8 +50,9 @@ def build(plan, params, version, kwargs, digest):
             markers.append(entry)
     kind = "colony" if params else "golden"
     parameters = vars(params).copy() if params else {}
-    # Landscape is an input-only switch in boundary v0.2.
+    # Landscape and windows are input-only switches in boundary v0.2.
     parameters.pop("landscape", None)
+    parameters.pop("buildingWindows", None)
     if params and not (params.terrain and params.terrainSmooth):
         del parameters["terrainSmooth"]
     if params and params.shape == "torus":

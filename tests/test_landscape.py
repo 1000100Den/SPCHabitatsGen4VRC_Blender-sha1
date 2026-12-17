@@ -29,7 +29,7 @@ def metadata(plan, p):
     ("terrain", "db0373c00636bce3f9834314a44f08c8525db6ffc126bc7afb9ff18d041de75a"),
 ])
 def test_landscape_compatibility(name, digest):
-    p = example(name)
+    p = replace(example(name), buildingWindows=False)
     assert p.landscape
     with pytest.raises(ValueError):
         replace(p, landscape=1)

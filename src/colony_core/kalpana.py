@@ -48,7 +48,7 @@ def add_box(plan, name, center, size, angle):
                            rotation=(0, 0, sin(angle/2), cos(angle/2))))
 
 
-def lots(plan, blocks, p, sector, rng):
+def lots(plan, blocks, windows, p, sector, rng):
     pitch = 2*FLAT/p.buildingSlots
     for slot in range(p.buildingSlots):
         angle = sector*SECTOR_ANGLE - FLAT + (slot+.5)*pitch
@@ -61,7 +61,7 @@ def lots(plan, blocks, p, sector, rng):
                 continue
             center = offset(ORIGIN, angle, 0, h/2-RADIUS, (a+b)/2)
             name = f"COL_BLOCK_{sector:02}_{slot}_{row:02}"
-            building(blocks, center, size, angle, p, name)
+            building(blocks, center, size, angle, p, name, windows)
             add_box(plan, name, center, size, angle)
 
 
@@ -99,6 +99,8 @@ def shell(plan):
 def generate(p):
     colors = dict(COLORS, MAT_PARK=(.21, .46, .24), MAT_WATER=(.08, .38, .58),
                   MAT_ROAD=(.27, .3, .32), MAT_LIGHT=(1, .96, .78))
+    if not p.buildingWindows:
+        del colors["MAT_WINDOW"]
     for name, opts in p.materials.items():
         if "color" in opts:
             colors[name] = tuple(opts["color"][:3])
@@ -110,6 +112,7 @@ def generate(p):
         surfaces[key] = Part(name, ORIGIN, material,
                              smooth_angle=radians(45) if p.terrainSmooth else 0)
     blocks = Part("MOD_BLOCK_CITY", ORIGIN, "MAT_BLOCK")
+    windows = Part("MOD_BLOCK_WINDOW_CITY", ORIGIN, "MAT_WINDOW") if p.buildingWindows else None
     walls = Part("MOD_BARRIER_CREST", ORIGIN, "MAT_HULL")
     rims = Part("INT_CAP_RIM", ORIGIN, "MAT_HULL")
     plan.parts.append(rims)
@@ -139,7 +142,7 @@ def generate(p):
                 cell = left[k], left[k+1], right[k+1], right[k]
                 slope_cell(floor, cell, triangles=True)
                 slope_cell(surfaces[key], cell, shared[key], a < 0 < b, triangles=True)
-        lots(plan, blocks, p, i, rng)
+        lots(plan, blocks, windows, p, i, rng)
         crest = (i+.5)*SECTOR_ANGLE
         width = (END-OPENING_HALF_WIDTH)*p.barrierDensity
         if width:
@@ -152,5 +155,7 @@ def generate(p):
     plan.parts.extend(part for part in (*surfaces.values(), blocks, walls) if part.faces)
     for i, x in enumerate((-1, 1)):
         plan.parts.append(Part(f"SPAWN_{i:02}", (x, .1, 0)))
+    if windows and windows.faces:
+        plan.parts.append(windows)
     shell(plan)
     return plan

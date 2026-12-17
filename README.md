@@ -90,6 +90,12 @@ Unity の XY 平面に全周128枚の平面床を4区画に分けて配置する
 外半径を O とすると bounds の Z 範囲は [−2t−0.2O, 0.5O]、Y 最小値は −t のまま。
 16 スロット以内に収めるため、リングの描画部分は材質別に MOD_DECK_RING、
 INT_HULL_RING、MOD_BLOCK_RING（建物がある場合）へまとめる。床プロキシと ZONE は4区画のまま。
+窓ありでは主棟の高さ40〜70%を MAT_WINDOW に分け、トーラスは MOD_BLOCK_WINDOW_RING、
+Kalpana は MOD_BLOCK_WINDOW_CITY にまとめる。各壁の明暗はシードと建物IDから独立に決定し、
+AO 頂点色に書き込む。地形付きトーラスで構造と窓がある場合は、16スロットを守るため
+左右の太陽電池を MOD_SOLAR_PANEL_L_R にまとめる。
+buildingWindows は入力専用で、サイドカーから再生成するときは明示する。
+
 リングのみの sidecar では従来形式を保つため structures を省略する。
 旧形式の generation.parameters を再入力する場合は `"structures": false` を補うこと。
 
@@ -119,6 +125,7 @@ CLI の `--params` または拡張機能の入力 JSON に [params-terrain.json]
 |---|---:|---|
 | buildingSlots | 1 | 各床面の接線方向の配置枠数（整数1〜3）。各枠に density を適用 |
 | buildingDetail | 0 | 各棟を段差・屋上・ファサードのいずれかにする確率（0〜1）。配置と独立、最大追加60三角形。衝突判定は元の箱 |
+| buildingWindows | false | 主棟の4壁に窓帯を追加。buildingDetail が0でも有効。1棟あたり追加16三角形 |
 | terrain | false | true で全周の坂と境界の隔壁を生成 |
 | terrainMaxHeight | 8 | デッキから中心向きに測った坂の最大高さ（m） |
 | terrainSmooth | false | 坂の描画法線を平滑化。中央通路の両縁と面間角度が45°を超える稜線で分離。衝突判定には影響しない |
@@ -225,7 +232,7 @@ MIT License（[LICENSE](LICENSE) 参照）
 }
 ```
 
-対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE。
+対象は MAT_DECK（地形を含む）、MAT_HULL、MAT_BLOCK、MAT_WINDOW、MAT_MIRROR、MAT_SOLAR、MAT_FURNACE。
 各項目は省略可能です。color は RGBA 各0〜1、shader は unlit または lit、doubleSided は真偽値です。
 内装シェルと共用の MAT_HULL は片面固定です。両面指定は薄い面に限定してください。
 未指定時は従来の色、不透明、unlit、片面を使います。

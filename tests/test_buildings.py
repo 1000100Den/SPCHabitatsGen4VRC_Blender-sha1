@@ -10,7 +10,8 @@ import pytest
 from colony_core.model import Params, Part, box, building, colony, offset
 from colony_core.sidecar import build, counts, export_options
 
-SAMPLE = Params(**json.loads((Path(__file__).parents[1] / "examples/params-terrain.json").read_text()))
+SAMPLE = replace(Params(**json.loads((Path(__file__).parents[1] / "examples/params-terrain.json").read_text())),
+                 buildingWindows=False)
 
 
 def blocks(plan):
